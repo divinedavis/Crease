@@ -2,7 +2,8 @@ import Testing
 import UIKit
 @testable import Crease
 
-/// The Pleat "Draw" splash (owner, 2026-11-23). The launch screen and the
+/// The Pleat splash: the word, then the drawn mark, which lands on the Home
+/// bar's logo (owner, 2026-11-23; word-first since 2026-11-29). The launch screen and the
 /// splash must share one colour or the hand-off flashes, and the drawing must
 /// finish before the splash is allowed to lift.
 struct SplashTests {
@@ -33,27 +34,36 @@ struct SplashTests {
     }
 
     @Test func theDrawingFinishesBeforeTheSplashCanLift() {
-        // Word rises from 1.35 s for 0.45 s; the flight may start at 1.95 s.
+        // The word shows first; the pleat draws from 0.95 s and its press
+        // line is out by 1.8 s; the flight may start at 1.95 s.
         #expect(SplashView.introLength >= 1.8)
         #expect(SplashView.introLength <= 2.0)
     }
 
-    @Test func theWordFliesOntoTheHeaderWordmark() throws {
-        // The splash word at rest mid-screen, and the Home bar's wordmark
-        // where it has settled under the cream.
-        let word = CGRect(x: 137, y: 407, width: 128, height: 61)
-        let header = CGRect(x: 161, y: 78, width: 78, height: 37)
-        let flight = try #require(SplashView.flight(from: word, to: header))
-        #expect(abs(flight.offset.width - (200 - 201)) < 0.001)
-        #expect(abs(flight.offset.height - (96.5 - 437.5)) < 0.001)
-        #expect(abs(flight.scale - 78.0 / 128.0) < 0.0001)
-        // The cream shrinks to a strip just below where the word lands.
-        #expect(abs(flight.stripBottom - (78 + 37 + 14)) < 0.001)
+    @Test func theMarkFliesOntoTheHeaderLogo() throws {
+        // The splash mark's 150-pt square mid-screen, and the Home bar's
+        // 56-pt logo square where it has settled under the cream.
+        let mark = CGRect(x: 126, y: 362, width: 150, height: 150)
+        let header = CGRect(x: 173, y: 66, width: 56, height: 56)
+        let flight = try #require(SplashView.flight(from: mark, to: header))
+        #expect(abs(flight.offset.width - (201 - 201)) < 0.001)
+        #expect(abs(flight.offset.height - (94 - 437)) < 0.001)
+        #expect(abs(flight.scale - 56.0 / 150.0) < 0.0001)
+        // The cream shrinks to a strip just below the pleat's ink, not the
+        // empty bottom of its square.
+        #expect(abs(flight.stripBottom - (66 + 56 * 0.755 + 14)) < 0.001)
     }
 
-    @Test func noFlightBeforeEitherWordIsMeasured() {
-        #expect(SplashView.flight(from: .zero, to: CGRect(x: 0, y: 0, width: 78, height: 37)) == nil)
-        #expect(SplashView.flight(from: CGRect(x: 0, y: 0, width: 128, height: 61), to: .zero) == nil)
+    @Test func theHeaderLogoIsTheSplashMarkScaled() {
+        // Same canvas, same proportions: a 150-pt splash mark scaled by
+        // 56/150 lands stroke-for-stroke on the bar's.
+        #expect(SplashView.markSize == 150)
+        #expect(PleatLogo.square == 56)
+    }
+
+    @Test func noFlightBeforeEitherMarkIsMeasured() {
+        #expect(SplashView.flight(from: .zero, to: CGRect(x: 0, y: 0, width: 56, height: 56)) == nil)
+        #expect(SplashView.flight(from: CGRect(x: 0, y: 0, width: 150, height: 150), to: .zero) == nil)
     }
 }
 

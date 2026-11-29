@@ -53,14 +53,13 @@ struct OrdersView: View {
             .navigationTitle("Crease")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // The lowercase wordmark stands in for the title text; the
-                // bar keeps its "Crease" title for VoiceOver and the tests.
+                // The Pleat logo stands in for the title text (owner,
+                // 2026-11-29); the bar keeps its "Crease" title for VoiceOver
+                // and the tests. The launch splash's mark lands on it.
                 ToolbarItem(placement: .principal) {
-                    WordmarkText(size: 28, relativeTo: .title2, isSplashTarget: true)
-                        .foregroundStyle(Theme.ink)
+                    PleatLogo()
                         .opacity(parting ? 0 : 1)
                         .animation(Self.partCurve, value: parting)
-                        .accessibilityAddTraits(.isHeader)
                 }
             }
             .sheet(isPresented: $scheduling, onDismiss: {

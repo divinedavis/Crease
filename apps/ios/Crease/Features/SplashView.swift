@@ -1,18 +1,18 @@
 import SwiftUI
 import UIKit
 
-/// Launch splash: the Pleat mark draws itself, becomes the word, and the
-/// word becomes the header (owner's picks, 2026-11-23: "Draw" of five
-/// splash animations, then "Becomes the bar" of ten logo-to-header ones).
+/// Launch splash: the word comes first, becomes the Pleat mark, and the mark
+/// becomes the header (owner, 2026-11-29: "start with crease then turn it
+/// into the logo and put the logo in the header", reversing the 11/23 order).
 ///
-/// On the brand's cream the pleat is drawn in one stroke and its pressed line
-/// slides out under it. The mark then steps up and away and "crease" rises
-/// into its place. When the app knows where it is going, the whole cream
-/// screen shrinks up into a strip at the top, carrying the word with it, and
-/// the word lands exactly on the screen's own wordmark (the Home bar, or the
-/// sign-in title) before the strip melts into the page. Where that wordmark
-/// is comes from `SplashTarget`, which the real one reports; with no target
-/// the splash simply lifts away.
+/// On the brand's cream "crease" rises into view, holds a beat, then steps up
+/// and away while the pleat draws itself in one stroke in its place and the
+/// pressed line slides out under it. When the app knows where it is going,
+/// the whole cream screen shrinks up into a strip at the top, carrying the
+/// mark with it, and the mark lands exactly on the Home bar's own logo
+/// (`PleatMark`) before the strip melts into the page. Where that logo is
+/// comes from `SplashTarget`, which the real one reports; with no target (the
+/// sign-in screen, whose title is still the word) the splash lifts away.
 ///
 /// The exit is the "we're ready" signal, not a timer: `ready` is the auth
 /// gate having resolved. The intro always finishes first, so a fast launch
@@ -21,15 +21,15 @@ import UIKit
 ///
 /// The cream matches the launch screen (the `SplashBackground` colour, which
 /// Info.plist's UILaunchScreen also names), so the hand-off from the static
-/// launch image is invisible. Reduce Motion gets the finished word and a
+/// launch image is invisible. Reduce Motion gets the finished mark and a
 /// plain crossfade.
 struct SplashView: View {
     /// True once the screen behind this one is the real one.
     let ready: Bool
     /// Fired as soon as `ready`: the screen underneath fades and rises into
-    /// place while the opaque cream still hides it, so its wordmark has
-    /// settled by the time the splash word flies onto it. (Measured on
-    /// launch: the Home bar's wordmark moves 26 pt as it settles.)
+    /// place while the opaque cream still hides it, so its logo has settled
+    /// by the time the splash mark flies onto it. (Measured on launch: the
+    /// Home bar's title moves 26 pt as it settles.)
     let onPrepare: () -> Void
     /// Fired as the overlay starts lifting: the screen underneath takes
     /// touches and VoiceOver from here.
@@ -40,28 +40,30 @@ struct SplashView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Timings from the approved mock-ups (seconds from first frame).
-    private static let drawStart: TimeInterval = 0.15
-    private static let drawLength: TimeInterval = 0.75
-    private static let pressStart: TimeInterval = 0.8
-    private static let pressLength: TimeInterval = 0.35
-    private static let markOutStart: TimeInterval = 1.25
-    private static let markOutLength: TimeInterval = 0.35
-    private static let wordStart: TimeInterval = 1.35
+    private static let wordStart: TimeInterval = 0.1
     private static let wordLength: TimeInterval = 0.45
-    /// The word stays up a beat before it can move.
+    private static let wordOutStart: TimeInterval = 0.85
+    private static let wordOutLength: TimeInterval = 0.3
+    private static let drawStart: TimeInterval = 0.95
+    private static let drawLength: TimeInterval = 0.65
+    private static let pressStart: TimeInterval = 1.5
+    private static let pressLength: TimeInterval = 0.3
+    /// The finished mark stays up a beat before it can move.
     static let introLength: TimeInterval = 1.95
+    /// The splash mark's square, on the icon's 100-point canvas.
+    static let markSize: CGFloat = 150
     /// Reduce Motion skips the drawing, so only a short hold.
     private static let stillHold: TimeInterval = 0.7
     /// The flight up into the header, with the cream shrinking behind it.
     static let flightLength: TimeInterval = 0.75
-    /// Then the cream strip melts away and the real wordmark takes over.
+    /// Then the cream strip melts away and the real logo takes over.
     private static let meltLength: TimeInterval = 0.35
     private static let liftLength: TimeInterval = 0.45
     /// How long the screen underneath gets to settle after `onPrepare`
-    /// (its rise is 0.4 s) before the word flies to where it is.
+    /// (its rise is 0.4 s) before the mark flies to where it is.
     static let settleTime: TimeInterval = 0.5
-    /// How long to wait, beyond that, for the screen to say where its
-    /// wordmark is before lifting away without it.
+    /// How long to wait, beyond that, for the screen to say where its logo
+    /// is before lifting away without it.
     private static let targetWait: TimeInterval = 0.6
 
     /// The pleat's brand colour (the app icon's terracotta), on cream and on
@@ -84,14 +86,14 @@ struct SplashView: View {
     @State private var exiting = false
     @State private var drawn: CGFloat = 0
     @State private var pressed: CGFloat = 0
-    @State private var markShown = true
     @State private var wordShown = false
-    /// Where the word sits at rest, measured, so the flight knows its start.
-    @State private var wordFrame: CGRect = .zero
+    @State private var wordGone = false
+    /// Where the mark sits at rest, measured, so the flight knows its start.
+    @State private var markFrame: CGRect = .zero
     @State private var flightOffset: CGSize = .zero
     @State private var flightScale: CGFloat = 1
     @State private var landed = false
-    @State private var wordOpacity = 1.0
+    @State private var markOpacity = 1.0
     /// Nil while the cream fills the screen; the strip's height once it
     /// shrinks up behind the header.
     @State private var stripBottom: CGFloat?
@@ -112,25 +114,22 @@ struct SplashView: View {
             .opacity(coverOpacity)
 
             ZStack {
-                ZStack {
-                    PleatStroke()
-                        .trim(from: 0, to: drawn)
-                        .stroke(Self.markColor, style: StrokeStyle(lineWidth: 150 * 0.075, lineCap: .round, lineJoin: .round))
-                    PressLine()
-                        .stroke(Self.markColor, style: StrokeStyle(lineWidth: 150 * 0.03, lineCap: .round))
-                        .scaleEffect(x: pressed, y: 1, anchor: .center)
-                        .opacity(0.55)
-                }
-                .frame(width: 150, height: 150)
-                .opacity(markShown ? 1 : 0)
-                .offset(y: markShown ? 0 : -14)
-
                 Text("crease")
                     .font(Font(WordmarkFont.uiFont(size: 46)))
-                    .foregroundStyle(landed ? Theme.ink : Self.wordColor)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { wordFrame = $0 }
-                    .opacity(wordShown ? wordOpacity : 0)
+                    .foregroundStyle(Self.wordColor)
+                    // One modifier per step. Both steps' end states are set
+                    // at launch (the animations carry the delays), so a
+                    // single combined `wordShown && !wordGone` never changes
+                    // and the word never shows.
+                    .opacity(wordShown ? 1 : 0)
                     .offset(y: wordShown ? 0 : 12)
+                    .opacity(wordGone ? 0 : 1)
+                    .offset(y: wordGone ? -14 : 0)
+
+                PleatMark(drawn: drawn, pressed: pressed, color: landed ? Theme.accent : Self.markColor)
+                    .frame(width: Self.markSize, height: Self.markSize)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { markFrame = $0 }
+                    .opacity(markOpacity)
                     .scaleEffect(flightScale)
                     .offset(flightOffset)
             }
@@ -164,13 +163,13 @@ struct SplashView: View {
 
     private func playIntro() {
         if reduceMotion {
-            drawn = 1; pressed = 1; markShown = false; wordShown = true
+            drawn = 1; pressed = 1; wordShown = true; wordGone = true
             return
         }
+        withAnimation(.easeOut(duration: Self.wordLength).delay(Self.wordStart)) { wordShown = true }
+        withAnimation(.easeIn(duration: Self.wordOutLength).delay(Self.wordOutStart)) { wordGone = true }
         withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: Self.drawLength).delay(Self.drawStart)) { drawn = 1 }
         withAnimation(.easeOut(duration: Self.pressLength).delay(Self.pressStart)) { pressed = 1 }
-        withAnimation(.easeIn(duration: Self.markOutLength).delay(Self.markOutStart)) { markShown = false }
-        withAnimation(.easeOut(duration: Self.wordLength).delay(Self.wordStart)) { wordShown = true }
     }
 
     private func exitIfDue() {
@@ -189,7 +188,7 @@ struct SplashView: View {
         }
         Task { @MainActor in
             // Let the screen underneath finish rising into place, then wait
-            // for it to report its wordmark if it has not yet.
+            // for it to report its logo if it has not yet.
             let settling = Self.settleTime - Date.now.timeIntervalSince(preparedAt ?? .now)
             if settling > 0 { try? await Task.sleep(for: .seconds(settling)) }
             var waited: TimeInterval = 0
@@ -197,7 +196,7 @@ struct SplashView: View {
                 try? await Task.sleep(for: .milliseconds(50))
                 waited += 0.05
             }
-            if let target = SplashTarget.shared.frame, let flight = Self.flight(from: wordFrame, to: target) {
+            if let target = SplashTarget.shared.frame, let flight = Self.flight(from: markFrame, to: target) {
                 fly(flight)
             } else {
                 liftAway()
@@ -205,14 +204,17 @@ struct SplashView: View {
         }
     }
 
-    /// Where the word goes: its centre onto the target's, scaled to its
-    /// width. The target has already settled (see `onPrepare`).
-    static func flight(from word: CGRect, to target: CGRect) -> (offset: CGSize, scale: CGFloat, stripBottom: CGFloat)? {
-        guard word.width > 0, target.width > 0 else { return nil }
+    /// Where the mark goes: its centre onto the target's, scaled to its
+    /// width. Both are the mark's full square, so the drawn pleat lands on
+    /// the drawn pleat. The target has already settled (see `onPrepare`).
+    /// The strip stops just under the visible pleat, not the square (whose
+    /// lower quarter is empty canvas).
+    static func flight(from mark: CGRect, to target: CGRect) -> (offset: CGSize, scale: CGFloat, stripBottom: CGFloat)? {
+        guard mark.width > 0, target.width > 0 else { return nil }
         return (
-            CGSize(width: target.midX - word.midX, height: target.midY - word.midY),
-            target.width / word.width,
-            target.maxY + 14
+            CGSize(width: target.midX - mark.midX, height: target.midY - mark.midY),
+            target.width / mark.width,
+            target.minY + target.height * PleatMark.inkBottom + 14
         )
     }
 
@@ -226,7 +228,7 @@ struct SplashView: View {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.flightLength) {
             withAnimation(.easeIn(duration: Self.meltLength)) { coverOpacity = 0 }
-            withAnimation(.linear(duration: 0.25).delay(Self.meltLength * 0.6)) { wordOpacity = 0 }
+            withAnimation(.linear(duration: 0.25).delay(Self.meltLength * 0.6)) { markOpacity = 0 }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.flightLength + Self.meltLength + 0.1, execute: onFinished)
     }
@@ -241,9 +243,9 @@ struct SplashView: View {
     }
 }
 
-/// Where the screen's own "crease" wordmark is, so the splash word can land
-/// on it. The Home bar and the sign-in title report themselves; whichever is
-/// on screen when the splash exits is the target.
+/// Where the screen's own Pleat logo is, so the splash mark can land on it.
+/// The Home bar's logo reports itself; with none on screen (sign-in) there is
+/// no target and the splash lifts away.
 @MainActor @Observable
 final class SplashTarget {
     static let shared = SplashTarget()
@@ -264,6 +266,61 @@ struct PleatStroke: Shape {
             if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }
         return path
+    }
+}
+
+/// The Pleat mark: the zigzag and its pressed line, drawn in a square on the
+/// icon's 100-point canvas. The splash animates `drawn` and `pressed`; the
+/// Home bar shows it finished. Stroke widths follow the square, so a scaled
+/// splash mark and the bar's smaller one look identical when they meet.
+struct PleatMark: View {
+    var drawn: CGFloat = 1
+    var pressed: CGFloat = 1
+    var color: Color = Theme.accent
+
+    /// Where the ink ends, as a fraction of the square: the press line at
+    /// 0.74 plus half its stroke.
+    static let inkBottom: CGFloat = 0.755
+
+    var body: some View {
+        GeometryReader { g in
+            let side = min(g.size.width, g.size.height)
+            ZStack {
+                PleatStroke()
+                    .trim(from: 0, to: drawn)
+                    .stroke(color, style: StrokeStyle(lineWidth: side * 0.075, lineCap: .round, lineJoin: .round))
+                PressLine()
+                    .stroke(color, style: StrokeStyle(lineWidth: side * 0.03, lineCap: .round))
+                    .scaleEffect(x: pressed, y: 1, anchor: .center)
+                    .opacity(0.55)
+            }
+        }
+    }
+}
+
+/// The Home bar's logo: the finished Pleat mark, which the splash mark lands
+/// on. Its square is bigger than the bar, so it overflows a smaller frame
+/// centred on the ink (the canvas's empty margins are not clipped, only
+/// ignored for layout).
+struct PleatLogo: View {
+    /// The square the mark is drawn in; the pleat itself is 60% as wide.
+    static let square: CGFloat = 56
+
+    var body: some View {
+        PleatMark()
+            .frame(width: Self.square, height: Self.square)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                SplashTarget.shared.frame = frame
+            }
+            .onDisappear { SplashTarget.shared.frame = nil }
+            // The ink spans x 18–78 and y 38–74 of the canvas: centre the
+            // layout box on it rather than on the square.
+            .offset(x: Self.square * 0.02, y: -Self.square * 0.06)
+            .frame(width: Self.square * 0.64, height: Self.square * 0.44)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Crease")
+            .accessibilityAddTraits([.isHeader, .isImage])
+            .accessibilityIdentifier("home.logo")
     }
 }
 

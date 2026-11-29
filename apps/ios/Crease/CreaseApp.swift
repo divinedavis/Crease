@@ -55,8 +55,8 @@ struct RootView: View {
     /// The Pleat splash stays over `content` until the auth gate has resolved
     /// and the mark has drawn itself. `revealed` flips as soon as the screen
     /// underneath is the real one, while the opaque cream still hides it, so
-    /// it has settled into place before the splash word flies onto its
-    /// wordmark. `interactive` flips as the splash starts lifting: until then
+    /// it has settled into place before the splash mark flies onto its
+    /// logo. `interactive` flips as the splash starts lifting: until then
     /// the screen is hidden from touch, VoiceOver and UI tests.
     @State private var showSplash = true
     @State private var revealed = false
