@@ -75,11 +75,15 @@ struct SignInView: View {
                 PleatMark()
                     .frame(width: 60, height: 60)
                     .frame(width: 38, height: 30)
-                    .accessibilityHidden(true)
                 WordmarkText(size: 36, relativeTo: .largeTitle)
                     .foregroundStyle(Theme.ink)
                     .padding(.leading, 6)
             }
+            // One element, "Crease": .accessibilityHidden on the drawn mark
+            // still left its shapes as an unlabelled element in the audit.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Crease")
+            .accessibilityAddTraits(.isStaticText)
             Text("Back in hours, not days.")
                 .font(.app(size: 28, relativeTo: .title).weight(.bold))
                 .foregroundStyle(Theme.ink)
