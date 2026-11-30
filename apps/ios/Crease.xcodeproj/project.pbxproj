@@ -270,7 +270,7 @@
 		F939BB829C1004564DF9307F /* NoteTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteTranslation.swift; sourceTree = "<group>"; };
 		FB1FD7AD1E8FEE39E43FBC96 /* OrderLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderLiveActivityWidget.swift; sourceTree = "<group>"; };
 		FE9754ABB76DF4702653DFCE /* CleanerPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerPickerView.swift; sourceTree = "<group>"; };
-		"TEMP_8C31A230-A306-4FF3-A712-6BAB01ECA0FC" /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
+		"TEMP_C103BC20-DB09-422F-B236-77AEE72DC692" /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -505,10 +505,10 @@
 			path = CreaseTests;
 			sourceTree = "<group>";
 		};
-		"TEMP_B7535FF8-7B51-48EC-90E5-CC88141FF02A" /* ios */ = {
+		"TEMP_375E0337-D454-4956-A74F-6D59361247B3" /* ios */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_8C31A230-A306-4FF3-A712-6BAB01ECA0FC" /* Secrets.xcconfig */,
+				"TEMP_C103BC20-DB09-422F-B236-77AEE72DC692" /* Secrets.xcconfig */,
 			);
 			path = ios;
 			sourceTree = "<group>";
@@ -905,7 +905,7 @@
 		};
 		2859B3B9433124CC0F7950A9 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_8C31A230-A306-4FF3-A712-6BAB01ECA0FC" /* Secrets.xcconfig */;
+			baseConfigurationReference = "TEMP_C103BC20-DB09-422F-B236-77AEE72DC692" /* Secrets.xcconfig */;
 			buildSettings = {
 				APS_ENVIRONMENT = production;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -1117,7 +1117,7 @@
 		};
 		E0B41F7DB392C54D821103B7 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_8C31A230-A306-4FF3-A712-6BAB01ECA0FC" /* Secrets.xcconfig */;
+			baseConfigurationReference = "TEMP_C103BC20-DB09-422F-B236-77AEE72DC692" /* Secrets.xcconfig */;
 			buildSettings = {
 				APS_ENVIRONMENT = development;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;

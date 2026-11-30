@@ -39,6 +39,8 @@ struct OrderLiveActivityWidget: Widget {
                         .lineLimit(1)
                         .fixedSize()
                 }
+                // Clear of the island's rounded corners on both sides.
+                .padding(.horizontal, 10)
                 .padding(.top, 4)
             }
         } compactLeading: {
