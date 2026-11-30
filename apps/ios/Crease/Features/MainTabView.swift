@@ -165,6 +165,11 @@ struct MainTabView: View {
             }
         }
         .task(id: router.pendingOrderId) { await openTappedOrder() }
+        // The widget, the Control Center control, "open my current order".
+        .task(id: router.wantsCurrentOrder) { await openCurrentOrder() }
+        .task(id: router.wantsBooking) { openBookingFromLink() }
+        // MetricKit's metrics by screen (iOS 27; Core/Metrics.swift).
+        .onChange(of: screen, initial: true) { ScreenStates.enter(screen) }
         // "Hey Siri, book my usual Crease pickup": open the booking prefilled.
         // Waits for the order history, which is what the usual is made from.
         .task(id: router.wantsUsual) {
@@ -172,6 +177,17 @@ struct MainTabView: View {
             if store.orders.isEmpty { await store.loadOrders() }
             router.wantsUsual = false
             if let usual { flow = .usual(usual) } else { start() }
+        }
+    }
+
+    /// The screen MetricKit's state reporting files this moment under.
+    private var screen: ScreenStates.Screen {
+        if flow != nil { return .booking }
+        switch tab {
+        case .home: return .home
+        case .services: return .services
+        case .activity: return .activity
+        case .account: return .account
         }
     }
 
@@ -199,6 +215,27 @@ struct MainTabView: View {
 
     private func startUsual(_ usual: UsualOrder) {
         flow = .usual(usual)
+    }
+
+    /// The order the widget shows, once there is a list to find it in; with
+    /// nothing in progress, the Activity tab.
+    private func openCurrentOrder() async {
+        guard router.wantsCurrentOrder else { return }
+        if store.orders.isEmpty { await store.loadOrders() }
+        router.wantsCurrentOrder = false
+        guard let order = OrderGlance.currentOrder(in: store.orders) else {
+            tab = .activity
+            return
+        }
+        router.pendingOrderId = order.id
+    }
+
+    /// crease://book: the widget's "Book a pickup" with nothing in progress.
+    private func openBookingFromLink() {
+        guard router.wantsBooking else { return }
+        router.wantsBooking = false
+        tab = .home
+        if flow == nil { start() }
     }
 
     /// A tapped notification names an order id; this screen needs the order.

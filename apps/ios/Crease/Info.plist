@@ -47,6 +47,8 @@
 	<string>Crease uses the microphone only while you speak a note for your courier or the shop. Your voice is transcribed on your iPhone and never sent anywhere.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Crease turns what you say into a note for your courier or the shop, on your iPhone.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>SUPABASE_ANON_KEY</key>
 	<string>$(SUPABASE_ANON_KEY)</string>
 	<key>SUPABASE_HOST</key>

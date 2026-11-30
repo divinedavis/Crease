@@ -15,6 +15,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IOS="$ROOT/apps/ios"
 source "$ROOT/scripts/asc-config.env"
+# Xcode 27.1+ (iOS 27 SDK): exports DEVELOPER_DIR, or stops with a clear message.
+# shellcheck disable=SC1091
+source "$ROOT/scripts/xcode27.sh"
 
 # Never build inside ~/Desktop: it is iCloud-synced, which stamps extended
 # attributes onto the build product, and codesign rejects it as "resource fork,

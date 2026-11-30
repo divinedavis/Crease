@@ -47,7 +47,13 @@ final class PerformanceTests: XCTestCase {
         XCTAssertTrue(app.buttons["Book a pickup"].waitForExistence(timeout: 30))
         let opts = XCTMeasureOptions(); opts.iterationCount = 5
         opts.invocationOptions = [.manuallyStop]
-        measure(metrics: [XCTClockMetric(), XCTMemoryMetric(application: app)], options: opts) {
+        var metrics: [XCTMetric] = [XCTClockMetric(), XCTMemoryMetric(application: app)]
+        // Hitches while the address step animates in over Home (the "Part"
+        // search-bar flight). XCTHitchMetric is iOS 26+; ios-perf-gate.py
+        // judges it like the others, with an absolute floor (a hitch-free
+        // baseline cannot fail on one stray frame).
+        if #available(iOS 26.0, *) { metrics.append(XCTHitchMetric(application: app)) }
+        measure(metrics: metrics, options: opts) {
             app.buttons["Book a pickup"].tap()
             XCTAssertTrue(app.navigationBars["Pickup address"].waitForExistence(timeout: 10))
             stopMeasuring()

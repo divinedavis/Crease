@@ -18,17 +18,5 @@ struct BookUsualPickupIntent: AppIntent {
     }
 }
 
-struct CreaseShortcuts: AppShortcutsProvider {
-    static var appShortcuts: [AppShortcut] {
-        AppShortcut(
-            intent: BookUsualPickupIntent(),
-            phrases: [
-                "Book my usual \(.applicationName) pickup",
-                "Schedule my \(.applicationName) pickup",
-                "Reorder my \(.applicationName) laundry",
-            ],
-            shortTitle: "Book My Usual",
-            systemImageName: "arrow.clockwise.circle"
-        )
-    }
-}
+// The phrases for this and the order intents are in Intents/OrderIntents.swift
+// (CreaseShortcuts): an app has exactly one AppShortcutsProvider.

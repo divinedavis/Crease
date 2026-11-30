@@ -91,6 +91,19 @@ struct RootView: View {
                 appActive = true
                 syncOverlay()
             }
+            // Widget, Live Activity, control and other apps' crease:// links.
+            // Recorded only; an order opens if it is this customer's own.
+            .onOpenURL { url in
+                if let link = OrderLink(url: url) { PushRouter.shared.open(link) }
+            }
+            // Nobody signed in (sign-out, deletion, an expired session): the
+            // widget, Spotlight, Live Activities and Siri forget the orders.
+            .onChange(of: session.state) { _, state in
+                if state == .signedOut {
+                    OrderSurfaces.customerSignedOut()
+                    ScreenStates.enter(.signedOut)
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
                 // Re-engage the biometric lock as the app leaves the foreground,
                 // so returning requires Face ID again. Driven from the same
@@ -161,6 +174,7 @@ private struct SignedInRoot: View {
     let session: Session
     let userId: UUID
     @StateObject private var store: OrderStore
+    @EnvironmentObject private var lock: AppLock
 
     init(session: Session, userId: UUID) {
         self.session = session
@@ -178,5 +192,22 @@ private struct SignedInRoot: View {
             .task(id: userId) {
                 await PushRegistrar.shared.customerSignedIn(userId: userId, session: session)
             }
+            // Siri, Shortcuts and Spotlight read this customer's orders.
+            .onAppear { OrderDirectory.customerSignedIn(store, userId: userId) }
+            // The widget, Live Activity and Spotlight follow the order list.
+            .onChange(of: store.orders, initial: true) { syncSurfaces() }
+            .onChange(of: lock.isEnabled) { syncSurfaces() }
+    }
+
+    private func syncSurfaces() {
+        var orders = store.orders
+        #if DEBUG
+        // UI tests: the demo customer has no order with a courier on the road,
+        // and only one can show the Live Activity. Compiled out of Release.
+        if ProcessInfo.processInfo.arguments.contains("-uiTestCourierTrip") {
+            orders = UITestTrip.puttingNewestOnTheRoad(orders)
+        }
+        #endif
+        OrderSurfaces.sync(orders, appLockOn: lock.isEnabled)
     }
 }

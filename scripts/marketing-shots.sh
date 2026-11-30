@@ -9,6 +9,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IOS="$ROOT/apps/ios"
+# Xcode 27.1+ (iOS 27 SDK): exports DEVELOPER_DIR, or stops with a clear message.
+# shellcheck disable=SC1091
+source "$ROOT/scripts/xcode27.sh"
 DD="${CREASE_DERIVED_DATA:-/tmp/crease-dd}"
 OUT="${1:-$ROOT/apps/ios/marketing/raw}"
 

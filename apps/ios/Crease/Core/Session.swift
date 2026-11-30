@@ -278,6 +278,7 @@ final class Session: ObservableObject {
     func signOut() async {
         try? await client.auth.signOut()
         OrderCache.clearAll()
+        OrderSurfaces.customerSignedOut()
         state = .signedOut
     }
 
@@ -296,6 +297,7 @@ final class Session: ObservableObject {
         do {
             try await client.rpc("delete_account").execute()
             OrderCache.clearAll()
+            OrderSurfaces.customerSignedOut()
         } catch {
             let raw = error.localizedDescription
             if raw.contains("staff accounts must be removed") {

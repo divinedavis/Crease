@@ -13,6 +13,20 @@
 set -euo pipefail
 IOS="$CI_PRIMARY_REPOSITORY_PATH/apps/ios"
 
+# The app uses the iOS 27 SDK (2026-11-30), which only Xcode 27.1+ has. The
+# workflow's Xcode version is chosen in App Store Connect > Xcode Cloud >
+# Workflow > Environment and cannot be set from here, so fail at once with
+# the fix rather than after a 20-minute archive full of compile errors.
+# Xcode Cloud sets CI=TRUE; the local tests of this script do not.
+if [ "${CI:-}" = "TRUE" ]; then
+  XCODE_VERSION=$(xcodebuild -version 2>/dev/null | awk '/^Xcode /{print $2; exit}')
+  if ! awk -v v="${XCODE_VERSION:-0}" 'BEGIN { split(v, p, "."); exit !((p[1] > 27) || (p[1] == 27 && p[2] + 0 >= 1)) }'; then
+    echo "Xcode ${XCODE_VERSION:-unknown} cannot build Crease (it needs the iOS 27 SDK)." >&2
+    echo "Set this workflow's Environment > Xcode version to 27.1 or newer in App Store Connect." >&2
+    exit 1
+  fi
+fi
+
 : "${SUPABASE_ANON_KEY:?set SUPABASE_ANON_KEY in the Xcode Cloud workflow environment}"
 SUPABASE_HOST="${SUPABASE_HOST:-crease.supabase.co}"
 DISPATCH_URL="${DISPATCH_URL:-https://api.creasenyc.com}"

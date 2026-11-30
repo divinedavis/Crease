@@ -424,6 +424,28 @@ final class CreaseUITests: XCTestCase {
         attach(app, "order-detail")
     }
 
+    /// The widget, Live Activity and control open orders with crease:// links.
+    /// "current" opens the customer's current order; an id that is not one of
+    /// their orders opens nothing, and nothing crashes on a malformed link.
+    func testOrderLinksOpenOnlyTheCustomersOwnOrders() {
+        let app = launch(signedIn: true)
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 20))
+        sleep(3)   // let the orders load
+
+        // Someone else's (or a made-up) order: the app stays where it was.
+        app.open(URL(string: "crease://order/\(UUID().uuidString.lowercased())")!)
+        app.open(URL(string: "crease://order/not-an-order")!)
+        sleep(2)
+        XCTAssertTrue(app.buttons["Book a pickup"].exists, "an unknown order id must not navigate anywhere")
+        XCTAssertEqual(app.state, .runningForeground)
+
+        app.open(URL(string: "crease://order/current")!)
+        let codes = NSPredicate(format: "label CONTAINS 'A7C219' OR label CONTAINS 'B4E80D' OR label CONTAINS 'C1F53A'")
+        XCTAssertTrue(app.staticTexts.matching(codes).firstMatch.waitForExistence(timeout: 15),
+                      "crease://order/current should open the current order's detail")
+        attach(app, "order-link-current")
+    }
+
     /// The address row has to name the legs the order actually bought.
     ///
     /// Real order 9864CA was `pickup_only` — one courier, to the shop, and the

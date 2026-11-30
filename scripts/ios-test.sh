@@ -7,6 +7,9 @@ set -euo pipefail
 SIM="${1:-iPhone 17 Pro}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IOS="$ROOT/apps/ios"
+# Xcode 27.1+ (iOS 27 SDK): exports DEVELOPER_DIR, or stops with a clear message.
+# shellcheck disable=SC1091
+source "$ROOT/scripts/xcode27.sh"
 
 # Derived data must live outside ~/Desktop: it is iCloud-synced, which stamps
 # extended attributes onto the build product, and codesign then rejects it with
@@ -34,7 +37,11 @@ xattr -cr "$IOS" 2>/dev/null || true
 # fails for a reason that has nothing to do with the tests.
 rm -rf "$DD/TestResults.xcresult"
 
-echo "==> testing on $SIM"
+# By UDID: under Xcode 27 a name-only destination means "that name on the
+# newest runtime", and iOS 27.1 has no "iPhone 17 Pro" (2026-10-17).
+SIM_ID=$(xcrun simctl list devices available | grep "    $SIM (" | grep -oE '[0-9A-F-]{36}' | head -1)
+[ -n "$SIM_ID" ] || { echo "no simulator named '$SIM'" >&2; exit 1; }
+echo "==> testing on $SIM ($SIM_ID)"
 # xcodebuild forwards only variables prefixed TEST_RUNNER_ into the test
 # runner's environment; a bare NAME=value sets a build setting instead, which
 # the tests never see.
@@ -45,7 +52,7 @@ export TEST_RUNNER_UITEST_REFRESH_TOKEN="$UITEST_REFRESH_TOKEN"
 xcodebuild test \
   -project Crease.xcodeproj \
   -scheme Crease \
-  -destination "platform=iOS Simulator,name=$SIM" \
+  -destination "platform=iOS Simulator,id=$SIM_ID" \
   -derivedDataPath "$DD" \
   -resultBundlePath "$DD/TestResults.xcresult" \
   -skip-testing:CreaseUITests/MarketingScreenshots \

@@ -32,6 +32,10 @@ targets:
     platform: iOS
     sources:
       - path: Crease
+      # Compiled into the app AND the widget extension (which cannot link
+      # the app): the widget's glance, the Live Activity's attributes, the
+      # crease:// links and the Control Center control's intent.
+      - path: Shared
     resources:
       - path: Crease/Resources
         optional: true
@@ -88,6 +92,9 @@ targets:
             CFBundleURLSchemes:
               - crease
         CFBundleIconName: AppIcon
+        # The order Live Activity (CreaseWidgets/OrderLiveActivityWidget.swift).
+        # Belongs in the APP's Info.plist; without it Activity.request throws.
+        NSSupportsLiveActivities: true
         SUPABASE_HOST: $(SUPABASE_HOST)
         SUPABASE_ANON_KEY: $(SUPABASE_ANON_KEY)
         DISPATCH_URL: $(DISPATCH_URL)
@@ -113,6 +120,8 @@ targets:
         Release:
           APS_ENVIRONMENT: production
     dependencies:
+      # Home Screen widget, order Live Activity and Control Center control.
+      - target: CreaseWidgets
       - package: Supabase
         product: Supabase
       # PaymentSheet gives Apple Pay and card entry in one sheet, and handles
@@ -129,6 +138,39 @@ targets:
       # No gatherCoverageData: ios-gates.sh turns coverage on for the unit/UI
       # run itself, and coverage instrumentation made PerformanceTests'
       # launch metric 1.8x the baseline (2026-10-17).
+
+  # The widget extension: current-order widget, order Live Activity, and the
+  # Control Center control (iOS 18+). Deployment target stays the app's (17):
+  # everything newer is gated with #available.
+  CreaseWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: CreaseWidgets
+      - path: Shared
+    info:
+      path: CreaseWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Crease
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: CreaseWidgets/CreaseWidgets.entitlements
+      properties:
+        # Shared with the app (Crease/Crease.entitlements) for the glance file.
+        com.apple.security.application-groups: [group.com.divinedavis.crease]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.divinedavis.crease.widgets
+        PRODUCT_NAME: CreaseWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: CG89RY4W6R
+        SKIP_INSTALL: YES
+        ENABLE_DEBUG_DYLIB: NO
 
   CreaseTests:
     type: bundle.unit-test
@@ -157,3 +199,32 @@ targets:
         # nothing to declare, so let Xcode synthesise one rather than carrying
         # a second file that only exists to satisfy codesign.
         GENERATE_INFOPLIST_FILE: YES
+
+  # Siri / Shortcuts / Spotlight intents through Apple's AppIntentsTesting,
+  # plus the XCUIVoiceOverService test. iOS 27 ONLY: a test bundle that links
+  # AppIntentsTesting cannot even load on an iOS 26 simulator (Velo Maps'
+  # ship, 2026-11-30), so these are their own target and scheme, run by
+  # scripts/ios-gates.sh's intents stage on an iOS 27.1 simulator. The main
+  # CreaseUITests target keeps running on the ship's iOS 26 simulator.
+  CreaseIntentUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - path: CreaseIntentUITests
+    dependencies:
+      - target: Crease
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.divinedavis.crease.intentuitests
+        TEST_TARGET_NAME: Crease
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  CreaseIntents:
+    build:
+      targets:
+        Crease: all
+        CreaseIntentUITests: [test]
+    test:
+      targets: [CreaseIntentUITests]

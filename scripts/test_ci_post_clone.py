@@ -29,6 +29,27 @@ class PostCloneTests(unittest.TestCase):
         full = {"PATH": os.environ["PATH"], "CI_PRIMARY_REPOSITORY_PATH": self.repo, **env}
         return subprocess.run([SCRIPT], env=full, capture_output=True, text=True)
 
+    def fake_xcode(self, version):
+        bin_dir = os.path.join(self.repo, "bin")
+        os.makedirs(bin_dir, exist_ok=True)
+        tool = os.path.join(bin_dir, "xcodebuild")
+        with open(tool, "w") as f:
+            f.write(f"#!/bin/sh\necho 'Xcode {version}'\necho 'Build version 1'\n")
+        os.chmod(tool, 0o755)
+        return bin_dir + os.pathsep + os.environ["PATH"]
+
+    def test_xcode_cloud_on_an_xcode_older_than_27_1_fails(self):
+        # The app needs the iOS 27 SDK; the workflow's Xcode is set in ASC.
+        r = self.run_script(**SECRETS, CI="TRUE", PATH=self.fake_xcode("26.6"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("27.1 or newer", r.stderr)
+
+    def test_xcode_cloud_on_xcode_27_1_passes(self):
+        r = self.run_script(**SECRETS, CI="TRUE", PATH=self.fake_xcode("27.1"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.run_script(**SECRETS, CI="TRUE", PATH=self.fake_xcode("28.0"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_is_executable(self):
         # Xcode Cloud skips a ci script that is not executable.
         self.assertTrue(os.access(SCRIPT, os.X_OK))

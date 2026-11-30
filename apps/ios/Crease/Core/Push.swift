@@ -156,6 +156,22 @@ final class PushRouter: ObservableObject {
     @Published var pendingOrderId: UUID?
     /// Set by the "Book my usual pickup" Siri / Shortcuts intent.
     @Published var wantsUsual = false
+    /// The widget, control or "open my current order": resolved against the
+    /// order list once it has loaded (OrderGlance.currentOrder).
+    @Published var wantsCurrentOrder = false
+    /// The widget's "Book a pickup" when nothing is in progress.
+    @Published var wantsBooking = false
+
+    /// A crease:// link from the widget, the Live Activity, an intent or
+    /// another app. Only requests are recorded here; MainTabView opens an
+    /// order only if it is in the signed-in customer's own list.
+    func open(_ link: OrderLink) {
+        switch link {
+        case let .order(id): pendingOrderId = id
+        case .current: wantsCurrentOrder = true
+        case .book: wantsBooking = true
+        }
+    }
 
     func handle(_ userInfo: [AnyHashable: Any]) {
         // `orderId` is what the sender writes; the snake_case fallback is for
@@ -185,6 +201,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // delivered to nobody and opens the order list instead of the order.
         UNUserNotificationCenter.current().delegate = self
         Metrics.shared.start()   // MetricKit, logged on the device only (Core/Metrics.swift)
+        // Links asked for by an intent (the Control Center control's "open my
+        // order") before there was a screen to open them on.
+        OrderLinkRequests.handler = { PushRouter.shared.open($0) }
         return true
     }
 
