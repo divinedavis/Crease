@@ -31,6 +31,20 @@ class RegressedTests(unittest.TestCase):
         self.assertTrue(gate.regressed(40, 100, "fps", smaller=False))
         self.assertFalse(gate.regressed(80, 100, "fps", smaller=False))
 
+    def test_a_stray_hitch_on_a_smooth_baseline_passes(self):
+        key = "PerformanceTests/testOpenBooking() :: Hitch Total Duration (crease)"
+        self.assertFalse(gate.regressed(16.7, 0.0, "ms", key=key))
+        self.assertFalse(gate.regressed(2, 0, "", key="... :: Number of Hitches"))
+
+    def test_real_hitching_still_fails(self):
+        key = "PerformanceTests/testOpenBooking() :: Hitch Total Duration (crease)"
+        self.assertTrue(gate.regressed(250.0, 20.0, "ms", key=key))
+        self.assertTrue(gate.regressed(40.0, 2.0, "ms per s", key="... :: Hitch Time Ratio"))
+        self.assertTrue(gate.regressed(9, 1, "", key="... :: Number of Hitches"))
+
+    def test_the_hitch_floor_is_only_for_hitch_metrics(self):
+        self.assertTrue(gate.regressed(0.3, 0.1, "s", key="... :: Clock Monotonic Time"))
+
 
 if __name__ == "__main__":
     unittest.main()

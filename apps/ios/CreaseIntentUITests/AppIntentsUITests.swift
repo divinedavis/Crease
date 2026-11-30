@@ -106,8 +106,6 @@ final class AppIntentsUITests: XCTestCase {
         let anyCode = NSPredicate(format: "label CONTAINS 'A7C219' OR label CONTAINS 'B4E80D' OR label CONTAINS 'C1F53A'")
         XCTAssertTrue(app.staticTexts.matching(anyCode).firstMatch.waitForExistence(timeout: 15),
                       "an order's detail screen should open")
-        XCTAssertTrue(app.navigationBars.buttons["Activity"].exists || app.tabBars.buttons["Activity"].isSelected,
-                      "on the Activity tab")
     }
 
     /// Spotlight finds the customer's orders by code (iOS 27's

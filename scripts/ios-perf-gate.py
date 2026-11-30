@@ -27,6 +27,12 @@ import json, os, statistics, subprocess, sys
 
 TOLERANCE = 0.5      # fail above baseline * 1.5
 MIN_GROWTH = {"kB": 1024}   # ...and, for memory, more than 1 MB above it
+# Hitches (XCTHitchMetric, 2026-11-30): a smooth run's baseline is at or near
+# zero, so "1.5x" alone would fail the first stray dropped frame. A hitch
+# metric must ALSO have grown by more than this much: 50 ms of hitch time, 5 ms
+# of hitching per second, or 3 hitches (any other unit).
+HITCH_FLOOR = {"ms": 50.0, "ms per s": 5.0}
+HITCH_FLOOR_DEFAULT = 3.0
 KEEP = 5             # passing ships remembered per metric
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASELINE = os.path.join(HERE, "..", "apps", "ios", "perf_baseline.json")
@@ -47,11 +53,12 @@ def read_metrics(xcresult):
     return got
 
 
-def regressed(now, ref, unit, smaller=True):
+def regressed(now, ref, unit, smaller=True, key=""):
     """Whether a metric's median is a regression against its baseline."""
     if not smaller:
         return now < ref * (1 - TOLERANCE)
-    return now > ref * (1 + TOLERANCE) and now - ref > MIN_GROWTH.get(unit, 0)
+    floor = HITCH_FLOOR.get(unit, HITCH_FLOOR_DEFAULT) if "hitch" in key.lower() else MIN_GROWTH.get(unit, 0)
+    return now > ref * (1 + TOLERANCE) and now - ref > floor
 
 
 def main():
@@ -76,7 +83,7 @@ def main():
             verdict, ref = "new (recorded)", None
         else:
             ref = statistics.median(hist)
-            over = regressed(m["median"], ref, m["unit"], m["smaller"])
+            over = regressed(m["median"], ref, m["unit"], m["smaller"], key)
             verdict = f"FAIL (>{int(TOLERANCE * 100)}% worse)" if over else "ok"
             if over:
                 failed.append(key)

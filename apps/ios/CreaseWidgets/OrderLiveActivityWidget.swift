@@ -20,11 +20,6 @@ struct OrderLiveActivityWidget: Widget {
             DynamicIslandExpandedRegion(.leading) {
                 TripIcon(state: s, size: 44)
             }
-            DynamicIslandExpandedRegion(.trailing) {
-                Text(a.shortCode)
-                    .font(.caption.weight(.semibold).monospaced())
-                    .foregroundStyle(.secondary)
-            }
             DynamicIslandExpandedRegion(.center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.title).font(.headline).lineLimit(1)
@@ -32,10 +27,19 @@ struct OrderLiveActivityWidget: Widget {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // The order code sits beside the track: in the trailing region it
+            // wrapped ("C1F53 / A") or was clipped by the island's corner.
             DynamicIslandExpandedRegion(.bottom) {
-                StepTrack(step: s.step, count: a.stepLabels.count, lit: WidgetStyle.accentOnDark,
-                          unlit: .white.opacity(0.25))
-                    .padding(.top, 4)
+                HStack(spacing: 10) {
+                    StepTrack(step: s.step, count: a.stepLabels.count, lit: WidgetStyle.accentOnDark,
+                              unlit: .white.opacity(0.25))
+                    Text(a.shortCode)
+                        .font(.caption.weight(.semibold).monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                .padding(.top, 4)
             }
         } compactLeading: {
             IslandWidth { limited in

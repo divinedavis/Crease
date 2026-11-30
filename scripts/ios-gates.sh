@@ -58,7 +58,19 @@ print(r[0] if r else '')" "$want")
   sim27=$(xcrun simctl list devices available -j | python3 -c "import json,sys
 rt,name=sys.argv[1],sys.argv[2]
 print(next(iter([v['udid'] for v in json.load(sys.stdin)['devices'].get(rt,[]) if v['name']==name]),''))" "$runtime" "$name")
-  [ -n "$sim27" ] || sim27=$(xcrun simctl create "$name" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime")
+  if [ -z "$sim27" ]; then
+    # The iPhone 17 Pro if this runtime takes it, else its first iPhone: the
+    # iOS 27.1 runtime supports only the iPhone Duo (2026-11-30).
+    local devtype
+    devtype=$(xcrun simctl list runtimes -j | python3 -c "import json,sys
+rt=sys.argv[1]
+types=[d['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['identifier']==rt for d in r.get('supportedDeviceTypes',[]) if d.get('productFamily','iPhone')=='iPhone']
+pro=[t for t in types if t.endswith('iPhone-17-Pro')]
+print((pro or types or [''])[0])" "$runtime")
+    [ -n "$devtype" ] || { echo "GATE FAILED: the iOS $want runtime offers no iPhone simulator" >&2; exit 1; }
+    sim27=$(xcrun simctl create "$name" "$devtype" "$runtime") \
+      || { echo "GATE FAILED: could not create the iOS $want simulator ($devtype)" >&2; exit 1; }
+  fi
   xcrun simctl shutdown "$SIM_ID" 2>/dev/null || true
   xcrun simctl boot "$sim27" 2>/dev/null || true
   xcrun simctl bootstatus "$sim27" -b >/dev/null 2>&1 || true

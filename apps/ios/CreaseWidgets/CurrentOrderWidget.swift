@@ -26,8 +26,8 @@ struct GlanceProvider: TimelineProvider {
 
 extension OrderGlance {
     static let sample = OrderGlance(
-        kind: .order, orderId: nil, shortCode: "A7C219", title: "Out for delivery", detail: "Almost there.",
-        shopName: "Fulton Cleaners", step: 3, stepLabels: ["Pickup", "At cleaner", "Cleaning", "Return"],
+        kind: .order, orderId: nil, shortCode: "CR0000", title: "Out for delivery", detail: "Almost there.",
+        shopName: "Your cleaner", step: 3, stepLabels: ["Pickup", "At cleaner", "Cleaning", "Return"],
         needsAction: false, othersInProgress: 0, updatedAt: Date()
     )
 }

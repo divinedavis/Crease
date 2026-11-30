@@ -31,9 +31,9 @@ final class VoiceOverUITests: XCTestCase {
 
         // Walk the screen element by element, collecting what is spoken.
         var spoken: [String] = []
-        if let first = try? voiceOver.__currentSpeech() { spoken.append(first.utterance) }
+        if let first = try? voiceOver.currentSpeech() { spoken.append(first.utterance) }
         for _ in 0..<15 {
-            guard let next = try? voiceOver.__moveForward() else { break }
+            guard let next = try? voiceOver.moveForward() else { break }
             if spoken.last == next.utterance { break }   // reached the end
             spoken.append(next.utterance)
         }
