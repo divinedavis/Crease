@@ -123,8 +123,8 @@ final class CreaseUITests: XCTestCase {
         let app = launch(signedIn: false)
 
         XCTAssertTrue(app.staticTexts["Crease"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Laundry & Dry Cleaning"].exists,
-                      "The sign-in wordmark carries the full product name")
+        XCTAssertTrue(app.staticTexts["Back in hours, not days."].exists,
+                      "the sign-in screen leads with the turnaround")
         XCTAssertTrue(app.buttons["Continue with Apple"].exists
                       || app.buttons["Sign in with Apple"].exists,
                       "Apple is the primary sign-in and must be present")
@@ -132,9 +132,17 @@ final class CreaseUITests: XCTestCase {
                       "Google is the one-tap alternative, so it must be present")
         XCTAssertTrue(app.buttons["Continue with email"].exists,
                       "email is the fallback for a customer neither provider fits")
-        let fact = NSPredicate(format: "label BEGINSWITH 'From your door'")
+        let fact = NSPredicate(format: "label BEGINSWITH 'Picked up within 3 miles'")
         XCTAssertTrue(app.staticTexts.matching(fact).firstMatch.exists || app.otherElements.matching(fact).firstMatch.exists,
-                      "the sign-in card says what Crease does before asking for anything")
+                      "the sign-in screen says what Crease does before asking for anything")
+        // "Back in hours" is true only at some shops, so the screen has to say so.
+        XCTAssertTrue(app.staticTexts["*At select shops. Dry cleaning takes about 2 days."].exists,
+                      "the hours claim carries its qualifier")
+        // Everything fits without scrolling at the default text size: the
+        // last line sits above the bottom of the screen.
+        let footnote = app.staticTexts["*At select shops. Dry cleaning takes about 2 days."]
+        XCTAssertLessThanOrEqual(footnote.frame.maxY, app.windows.firstMatch.frame.maxY,
+                                 "the sign-in screen runs off the bottom")
 
         // The common case is still one decision — which button. Fields belong
         // in the sheet, not on this screen.

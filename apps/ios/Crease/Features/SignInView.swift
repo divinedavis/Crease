@@ -23,144 +23,213 @@ struct SignInView: View {
     @EnvironmentObject private var session: Session
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var busy = false
     @State private var currentNonce = ""
     @State private var showEmailAuth = false
 
     var body: some View {
-        // Centred on the app mark with the buttons low on the screen, the shape
-        // every consumer app has trained people to expect. Nothing above the
-        // fold to read and nothing to type: on a phone the whole screen is one
-        // decision, which provider.
-        // Scrolls only when it has to: at the largest text sizes the fact card
-        // would otherwise push the buttons off the bottom of the screen.
-        GeometryReader { proxy in
-        ScrollView {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-
-            VStack(spacing: 10) {
-                IllustrationTile(art: .basket, size: 96, corner: 28, inset: 0.1)
-                    .padding(.bottom, 2)
-
-                WordmarkText(size: 52, relativeTo: .largeTitle)
-                    .foregroundStyle(Theme.ink)
-                Text("Laundry & Dry Cleaning")
-                    .font(.app(.headline))
-                Text("Laundry, picked up and delivered.")
-                    .font(.app(.subheadline))
-                    .foregroundStyle(Theme.muted)
-            }
-
-            // What it is, in the reference's pin / clock / tag rows. Facts
-            // only: the radius, the turnaround, and the published price.
-            VStack(alignment: .leading, spacing: 0) {
-                GlyphRow(symbol: "mappin.circle.fill", title: "From your door",
-                         subtitle: "A courier collects within 3 miles of Fulton St")
-                GlyphRow(symbol: "clock.fill", title: "Back in about 48 hours",
-                         subtitle: "You pick the delivery window")
-                GlyphRow(symbol: "tag.fill", title: "$2.00 a pound",
-                         subtitle: "10 lb minimum · courier fee from $16.95")
-            }
-            .softCard(padding: 14)
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 16)
-
-            Spacer(minLength: 0)
-
-            VStack(spacing: 12) {
-                SignInWithAppleButton(.continue) { request in
-                    let nonce = Self.randomNonce()
-                    currentNonce = nonce
-                    request.requestedScopes = [.fullName, .email]
-                    request.nonce = Self.sha256(nonce)
-                } onCompletion: { result in
-                    handleApple(result)
-                }
-                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-                .frame(height: 54)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-
-                Button {
-                    Task {
-                        busy = true
-                        await session.signInWithGoogle()
-                        busy = false
-                    }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "g.circle.fill")
-                            .font(.app(.title3))
-                        Text("Continue with Google")
-                            .font(.app(.body).weight(.semibold))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color(.label))
-                .background(Theme.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(Theme.line, lineWidth: 1.5)
-                )
-                .accessibilityLabel("Continue with Google")
-
-                Button {
-                    session.errorMessage = nil
-                    showEmailAuth = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "envelope.fill")
-                            .font(.app(.title3))
-                        Text("Continue with email")
-                            .font(.app(.body).weight(.semibold))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color(.label))
-                .background(Theme.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(Theme.line, lineWidth: 1.5)
-                )
-                .accessibilityLabel("Continue with email")
-
-                if let error = session.errorMessage {
-                    Text(error)
-                        .font(.app(.footnote))
-                        .foregroundStyle(Theme.danger)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 4)
-                        .textSelection(.enabled)   // so a support conversation can quote it
-                }
-
-                Text("Nothing to confirm in your inbox — you're in as soon as you sign up.")
-                    .font(.app(.footnote))
-                    .foregroundStyle(Theme.muted)   // .tertiary failed the contrast audit
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 6)
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 28)
+        // A warm top half that says what Crease is in three numbers, and the
+        // three doors on a sheet below it, the way ride apps open (owner's
+        // pick, 2026-11-30, option 5 of five). Everything fits on one screen
+        // at every normal text size; only the accessibility sizes scroll.
+        // The fixed layout lets the hero's spacers take the spare height so
+        // the sheet sits on the bottom edge; only when it cannot fit does the
+        // page scroll.
+        ViewThatFits(in: .vertical) {
+            page
+            ScrollView { page }
         }
-        .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+        // Behind the safe areas: the hero's colour at the top, the sheet's at
+        // the bottom (systemBackground left a black strip under the sheet).
+        .background {
+            VStack(spacing: 0) {
+                Theme.surface
+                Theme.canvas
+            }
+            .ignoresSafeArea()
         }
-        .scrollBounceBehavior(.basedOnSize)
-        }
-        .background(Color(.systemBackground))
         .overlay { if busy { ProgressView().controlSize(.large) } }
         .sheet(isPresented: $showEmailAuth) {
             EmailAuthSheet()
                 .environmentObject(session)
                 .presentationCornerRadius(28)
+        }
+    }
+
+    private var page: some View {
+        VStack(spacing: 0) {
+            hero
+            doors
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The logo, the promise, a picture, and the three facts. Some shops
+    /// return wash & fold within hours (owner, 2026-11-30); not all do, so the
+    /// claim carries an asterisk that the sheet spells out.
+    private var hero: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 16)
+            HStack(spacing: 0) {
+                PleatMark()
+                    .frame(width: 60, height: 60)
+                    .frame(width: 38, height: 30)
+                WordmarkText(size: 36, relativeTo: .largeTitle)
+                    .foregroundStyle(Theme.ink)
+                    .padding(.leading, 6)
+            }
+            // One element, "Crease": .accessibilityHidden on the drawn mark
+            // still left its shapes as an unlabelled element in the audit.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Crease")
+            .accessibilityAddTraits(.isStaticText)
+            Text("Back in hours, not days.")
+                .font(.app(size: 28, relativeTo: .title).weight(.bold))
+                .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 14)
+            IllustrationTile(art: .folded, size: 110, corner: 30, fill: Theme.raised, inset: 0.08)
+                .padding(.top, 16)
+            // Three across; at the accessibility text sizes three columns
+            // break words ("Hou rs"), so they stack.
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(spacing: 14) { stats }
+                } else {
+                    HStack(alignment: .top, spacing: 0) { stats }
+                }
+            }
+            .padding(.top, 18)
+            Spacer(minLength: 40)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.surface)
+    }
+
+    /// The sign-in doors on a sheet that overlaps the hero.
+    private var doors: some View {
+        VStack(spacing: 0) {
+            buttons
+            Text("*At select shops. Dry cleaning takes about 2 days.")
+                .font(.app(.caption))
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 22)
+        .padding(.bottom, 12)
+        .background(Theme.canvas, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
+        .padding(.top, -24)
+    }
+
+    @ViewBuilder private var stats: some View {
+        stat("Hours", "wash & fold*", spoken: "Back in hours: wash and fold, at select shops")
+        stat("3 mi", "from Fulton St", spoken: "Picked up within 3 miles of Fulton Street")
+        stat("$2", "a pound", spoken: "$2.00 a pound")
+    }
+
+    private func stat(_ figure: String, _ caption: String, spoken: String) -> some View {
+        VStack(spacing: 2) {
+            Text(figure)
+                .font(.app(.title2).weight(.bold))
+                .foregroundStyle(Theme.ink)
+            Text(caption)
+                .font(.app(.caption))
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+
+    /// The three sign-in doors and the no-inbox line under them.
+    var buttons: some View {
+        VStack(spacing: 12) {
+            SignInWithAppleButton(.continue) { request in
+                let nonce = Self.randomNonce()
+                currentNonce = nonce
+                request.requestedScopes = [.fullName, .email]
+                request.nonce = Self.sha256(nonce)
+            } onCompletion: { result in
+                handleApple(result)
+            }
+            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+            .frame(height: 54)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+            Button {
+                Task {
+                    busy = true
+                    await session.signInWithGoogle()
+                    busy = false
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "g.circle.fill")
+                        .font(.app(.title3))
+                    Text("Continue with Google")
+                        .font(.app(.body).weight(.semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color(.label))
+            .background(Theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Theme.line, lineWidth: 1.5)
+            )
+            .accessibilityLabel("Continue with Google")
+
+            Button {
+                session.errorMessage = nil
+                showEmailAuth = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "envelope.fill")
+                        .font(.app(.title3))
+                    Text("Continue with email")
+                        .font(.app(.body).weight(.semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color(.label))
+            .background(Theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Theme.line, lineWidth: 1.5)
+            )
+            .accessibilityLabel("Continue with email")
+
+            if let error = session.errorMessage {
+                Text(error)
+                    .font(.app(.footnote))
+                    .foregroundStyle(Theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 4)
+                    .textSelection(.enabled)   // so a support conversation can quote it
+            }
+
+            Text("Nothing to confirm in your inbox — you're in as soon as you sign up.")
+                .font(.app(.footnote))
+                .foregroundStyle(Theme.muted)   // .tertiary failed the contrast audit
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.center)
+                .padding(.top, 6)
         }
     }
 
