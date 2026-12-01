@@ -44,10 +44,13 @@ struct OrdersView: View {
         NavigationStack {
             // Fits on one screen at every normal text size. At the largest
             // accessibility sizes it cannot, and clipping a button off the
-            // bottom would hide it, so only then does the page scroll.
+            // bottom would hide it, so only then does the page scroll — with
+            // the search bar pinned above the tab bar, so booking is never
+            // below the fold (the headline alone can fill the screen there).
             ViewThatFits(in: .vertical) {
-                content
-                ScrollView { content }
+                content(pinnedSearch: false)
+                ScrollView { content(pinnedSearch: true) }
+                    .safeAreaInset(edge: .bottom, spacing: 0) { searchBar }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             // Where content starts under the bar; the address screen's
@@ -89,7 +92,7 @@ struct OrdersView: View {
     /// the tab bar, where the thumb already is (owner, 2026-11-23). The
     /// headline, the usual order and the facts take the top; the picture
     /// between them takes whatever height is left.
-    private var content: some View {
+    private func content(pinnedSearch: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(Self.greeting(at: .now))
@@ -136,8 +139,10 @@ struct OrdersView: View {
                     .padding(.horizontal, 20)
                     .opacity(parting ? 0 : 1)
                     .animation(Self.partCurve, value: parting)
-                searchBar
-                    .zIndex(1)   // over the headline as it passes it
+                if !pinnedSearch {
+                    searchBar
+                        .zIndex(1)   // over the headline as it passes it
+                }
                 serviceGrid
                     .padding(.horizontal, 20)
                     .offset(y: parting ? 280 : 0)
