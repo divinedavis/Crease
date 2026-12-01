@@ -219,26 +219,28 @@ struct OrdersView: View {
         Rectangle().fill(Theme.line).frame(width: 1, height: 34)
     }
 
-    /// What Crease does, as three compact illustrated tiles (the headline
-    /// above now says how it's priced). Each one opens the booking with that
-    /// service already chosen.
+    /// What Crease does, as three illustrated tiles. Each one opens the
+    /// booking with that service already chosen.
     private var serviceGrid: some View {
         HStack(alignment: .top, spacing: 10) {
             ForEach(Array(ServiceKind.allCases.enumerated()), id: \.element.id) { i, kind in
                 Button { start(BookingIntent(kind: kind)) } label: {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         kind.illustration.image
                             .resizable()
                             .scaledToFit()
-                            .padding(10)
+                            .padding(14)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 76)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .frame(height: 104)
+                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                         Text(kind.label)
-                            .font(.app(.footnote).weight(.semibold))
+                            .font(.app(.subheadline).weight(.semibold))
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
+                        Text(kind == .washFold ? "By the pound" : "Per item")
+                            .font(.app(.caption))
+                            .foregroundStyle(Theme.muted)
                     }
                     .contentShape(Rectangle())
                 }
