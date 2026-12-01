@@ -70,6 +70,7 @@
 		85ED285AC05AF7E2B27D5B61 /* PriceCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38CF7207BB0813CE710B6BB2 /* PriceCopyTests.swift */; };
 		8720FC51070189C85F80B303 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08676723DF8AA03131E96937 /* SignInView.swift */; };
 		87BD7A7D13AB7DA6359710D0 /* SecurityOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EDB8576D702E552AB330954 /* SecurityOverlay.swift */; };
+		8D3A2DCB472249659BC294F5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7894CB0C68E483B802064F98 /* Assets.xcassets */; };
 		8DA2B5C2C12050E66C47AFF8 /* OrderSurfacesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4D1767DEB5D67F0A519114 /* OrderSurfacesTests.swift */; };
 		8E31A77C38CDADC83D351F6D /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 20626FB0C28E7FF8ADB432A4 /* OFL.txt */; };
 		92B390FAF0CED6D747E33C1B /* CreaseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 046C115A5D80AFC2989AC77A /* CreaseApp.swift */; };
@@ -217,6 +218,7 @@
 		6B408BA2AD91EBF8331E717D /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		6C7D10940A818B41F5C7C6F9 /* LockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockView.swift; sourceTree = "<group>"; };
 		6D5271B16B3ACCE8C801FA18 /* OnDeviceVision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceVision.swift; sourceTree = "<group>"; };
+		7894CB0C68E483B802064F98 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7CB495E0A7F30EA1185A31D8 /* ThemeContrastTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeContrastTests.swift; sourceTree = "<group>"; };
 		7D63B98765EE93622090BA42 /* AddressSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddressSearch.swift; sourceTree = "<group>"; };
 		7EDB8576D702E552AB330954 /* SecurityOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecurityOverlay.swift; sourceTree = "<group>"; };
@@ -270,7 +272,7 @@
 		F939BB829C1004564DF9307F /* NoteTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteTranslation.swift; sourceTree = "<group>"; };
 		FB1FD7AD1E8FEE39E43FBC96 /* OrderLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderLiveActivityWidget.swift; sourceTree = "<group>"; };
 		FE9754ABB76DF4702653DFCE /* CleanerPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerPickerView.swift; sourceTree = "<group>"; };
-		"TEMP_C103BC20-DB09-422F-B236-77AEE72DC692" /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
+		"TEMP_848F62D7-F587-4CBF-8513-8E9910E147F4" /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -301,6 +303,7 @@
 		2B815F5EF4DE5A3037B5345B /* CreaseWidgets */ = {
 			isa = PBXGroup;
 			children = (
+				7894CB0C68E483B802064F98 /* Assets.xcassets */,
 				509DDBA2314853CF2BF0D139 /* CreaseWidgets.entitlements */,
 				24C303CEA2F82DB84B133E50 /* CreaseWidgetsBundle.swift */,
 				3DDC1201A78D18E3DE518C52 /* CurrentOrderWidget.swift */,
@@ -505,10 +508,10 @@
 			path = CreaseTests;
 			sourceTree = "<group>";
 		};
-		"TEMP_375E0337-D454-4956-A74F-6D59361247B3" /* ios */ = {
+		"TEMP_1915CB2D-0D25-44A8-BF01-6BF8E94EF078" /* ios */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_C103BC20-DB09-422F-B236-77AEE72DC692" /* Secrets.xcconfig */,
+				"TEMP_848F62D7-F587-4CBF-8513-8E9910E147F4" /* Secrets.xcconfig */,
 			);
 			path = ios;
 			sourceTree = "<group>";
@@ -521,6 +524,7 @@
 			buildConfigurationList = 54EDECEE53AA0644DB827E43 /* Build configuration list for PBXNativeTarget "CreaseWidgets" */;
 			buildPhases = (
 				209453493C27E26B3C84128B /* Sources */,
+				4EAAE78292FF9174FFE08785 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -677,6 +681,14 @@
 				B88729879C5FD270D7037E81 /* PlusJakartaSans-Regular.ttf in Resources */,
 				3DEE35811EB0A36066EF9EA9 /* PlusJakartaSans-SemiBold.ttf in Resources */,
 				CBE669F36700B23A08B255A8 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4EAAE78292FF9174FFE08785 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8D3A2DCB472249659BC294F5 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -871,7 +883,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 70;
+				CURRENT_PROJECT_VERSION = 71;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -905,7 +917,7 @@
 		};
 		2859B3B9433124CC0F7950A9 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_C103BC20-DB09-422F-B236-77AEE72DC692" /* Secrets.xcconfig */;
+			baseConfigurationReference = "TEMP_848F62D7-F587-4CBF-8513-8E9910E147F4" /* Secrets.xcconfig */;
 			buildSettings = {
 				APS_ENVIRONMENT = production;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -977,7 +989,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 70;
+				CURRENT_PROJECT_VERSION = 71;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1117,7 +1129,7 @@
 		};
 		E0B41F7DB392C54D821103B7 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_C103BC20-DB09-422F-B236-77AEE72DC692" /* Secrets.xcconfig */;
+			baseConfigurationReference = "TEMP_848F62D7-F587-4CBF-8513-8E9910E147F4" /* Secrets.xcconfig */;
 			buildSettings = {
 				APS_ENVIRONMENT = development;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;

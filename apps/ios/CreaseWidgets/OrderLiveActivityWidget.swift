@@ -18,7 +18,7 @@ struct OrderLiveActivityWidget: Widget {
     private func island(_ a: OrderActivityAttributes, _ s: OrderActivityAttributes.ContentState) -> DynamicIsland {
         DynamicIsland {
             DynamicIslandExpandedRegion(.leading) {
-                TripIcon(state: s, size: 44)
+                TripIcon(size: 44)
             }
             DynamicIslandExpandedRegion(.center) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -46,7 +46,7 @@ struct OrderLiveActivityWidget: Widget {
         } compactLeading: {
             IslandWidth { limited in
                 HStack(spacing: 4) {
-                    TripIcon(state: s, size: 20)
+                    TripIcon(size: 20)
                     if !limited {
                         Text(s.leg == .pickup ? "Pickup" : "Return")
                             .font(.caption2.weight(.semibold))
@@ -64,7 +64,7 @@ struct OrderLiveActivityWidget: Widget {
                     .accessibilityLabel(s.title)
             }
         } minimal: {
-            TripIcon(state: s, size: 18)
+            TripIcon(size: 18)
         }
         .widgetURL(OrderLink.order(a.orderId).url)
         .keylineTint(WidgetStyle.accentOnDark)
@@ -78,21 +78,24 @@ enum StepText {
     }
 }
 
+/// The Crease app icon, wherever the trip shows: the island's compact and
+/// minimal views, the expanded island and the Lock Screen card (owner,
+/// 2026-11-30: "Instead of the car that icon should be our app icon"). A
+/// bag or a car said which leg it was; the words beside it already do.
+///
+/// Its own small copy of the icon (BrandIcon, 44 pt at 3x): an extension
+/// cannot read the app's AppIcon set, and a Live Activity that carries a
+/// large image is not started by the system.
 struct TripIcon: View {
-    let state: OrderActivityAttributes.ContentState
     let size: CGFloat
 
-    private var symbol: String {
-        if state.finished { return state.leg == .pickup ? "building.2.fill" : "checkmark.circle.fill" }
-        return state.leg == .pickup ? "bag.fill" : "car.fill"
-    }
-
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.55, weight: .semibold))
-            .foregroundStyle(.white)
+        Image("BrandIcon")
+            .resizable()
+            .interpolation(.high)
             .frame(width: size, height: size)
-            .background(WidgetStyle.accentOnDark, in: Circle())
+            // The Home Screen icon's corner, to scale.
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -105,7 +108,7 @@ struct TripLockScreenView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                TripIcon(state: state, size: 40)
+                TripIcon(size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.title).font(.headline).foregroundStyle(.white).lineLimit(1)
                     Text(state.detail).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
