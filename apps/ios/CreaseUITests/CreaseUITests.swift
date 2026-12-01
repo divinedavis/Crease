@@ -279,28 +279,38 @@ final class CreaseUITests: XCTestCase {
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Book from '")).firstMatch.exists,
                        "the saved-place rows were removed")
         XCTAssertFalse(app.staticTexts["For you"].exists, "the For you row was removed")
+        XCTAssertFalse(app.buttons["Learn more"].exists, "the promo card was replaced by the headline (2026-11-30)")
 
+        // The Headline layout (owner, 2026-11-30): the speed claim, its
+        // qualifier, and the facts that open the service area.
+        XCTAssertTrue(app.staticTexts["Laundry back in hours, not days."].isHittable)
+        XCTAssertTrue(app.staticTexts["*At select shops. Dry cleaning takes about 2 days."].isHittable,
+                      "hours is only true at some shops, so the qualifier is always on screen")
         for label in ["Book a pickup", "Schedule a pickup for later",
-                      "Book Dry cleaning", "Book Wash & fold", "Book Press only", "Learn more"] {
+                      "Book Dry cleaning", "Book Wash & fold", "Book Press only", "home.facts"] {
             XCTAssertTrue(app.buttons[label].isHittable, "\(label) should be on screen without scrolling")
         }
+        app.buttons["home.facts"].tap()
+        XCTAssertTrue(app.navigationBars["Service area"].waitForExistence(timeout: 5), "the facts open the service area")
+        app.buttons["Done"].tap()
         attach(app, "home-one-screen")
     }
 
     /// The search bar and the service row sit at the bottom, directly above
-    /// the tab bar, with the promo card above them (owner, 2026-11-23).
+    /// the tab bar, with the headline's facts above them (owner, 2026-11-23,
+    /// 2026-11-30).
     func testSearchAndServicesSitAboveTheTabBar() {
         let app = launch(signedIn: true)
         let search = app.buttons["Book a pickup"]
         XCTAssertTrue(search.waitForExistence(timeout: 20))
         sleep(2)   // let the splash settle and the stagger finish
 
-        let promo = app.buttons["Learn more"]
+        let facts = app.buttons["home.facts"]
         let service = app.buttons["Book Wash & fold"]
         let bar = app.tabBars.firstMatch
-        XCTAssertTrue(promo.exists && service.exists && bar.exists)
+        XCTAssertTrue(facts.exists && service.exists && bar.exists)
 
-        XCTAssertLessThan(promo.frame.maxY, search.frame.minY, "the promo card is above the search bar")
+        XCTAssertLessThan(facts.frame.maxY, search.frame.minY, "the facts are above the search bar")
         XCTAssertLessThan(search.frame.maxY, service.frame.minY, "the services are under the search bar")
         XCTAssertLessThan(service.frame.maxY, bar.frame.minY, "the services sit above the tab bar")
         XCTAssertLessThan(bar.frame.minY - service.frame.maxY, 80, "the services sit directly above the tab bar")
@@ -329,7 +339,7 @@ final class CreaseUITests: XCTestCase {
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(search.waitForExistence(timeout: 10))
-        for label in ["Book a pickup", "Book Wash & fold", "Learn more"] {
+        for label in ["Book a pickup", "Book Wash & fold", "home.facts"] {
             XCTAssertTrue(app.buttons[label].isHittable, "\(label) should be back in place on Home")
         }
     }

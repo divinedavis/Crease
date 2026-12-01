@@ -2,9 +2,13 @@ import SwiftUI
 
 /// Home.
 ///
-/// One screen, no scrolling (owner, 2026-11-22): the customer's usual when
-/// they have one and where Crease reaches at the top; the three services and
-/// the search bar at the bottom, above the tab bar (owner, 2026-11-23). The driver-ETA card, the saved-place rows and the "For you" tier
+/// One screen, no scrolling (owner, 2026-11-22). The top is the "Headline"
+/// layout the owner picked from five on 2026-11-30: a greeting, "Laundry back
+/// in hours, not days.", the customer's usual when they have one, the folded
+/// stack filling what room is left, and the three facts (hours, 3 mi, $2) —
+/// a tap on them shows where Crease collects. "Hours" is true only at some
+/// shops, so the qualifier sits right under them. The search bar and the three
+/// services stay at the bottom, above the tab bar (owner, 2026-11-23). The driver-ETA card, the saved-place rows and the "For you" tier
 /// row were removed that day; saved places are still one tap away on the
 /// address screen, and tiers are chosen in the booking sheet. Orders are not
 /// shown here (owner, 2026-10-10): they live on the Activity tab, which
@@ -34,6 +38,7 @@ struct OrdersView: View {
     @State private var searchFrame: CGRect?
     @State private var contentTop: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationStack {
@@ -81,27 +86,58 @@ struct OrdersView: View {
     }
 
     /// The search bar and the service row sit at the bottom, directly above
-    /// the tab bar, where the thumb already is (owner, 2026-11-23). The usual
-    /// order and the promo card take the top; the space between them grows.
+    /// the tab bar, where the thumb already is (owner, 2026-11-23). The
+    /// headline, the usual order and the facts take the top; the picture
+    /// between them takes whatever height is left.
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Self.greeting(at: .now))
+                    .font(.app(.title3).weight(.semibold))
+                    .foregroundStyle(Theme.muted)
+                Text(Self.headline)
+                    .font(.app(size: 38, relativeTo: .largeTitle).weight(.bold))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 4)
                 if let usual = UsualOrder.from(store.orders) {
                     UsualOrderCard(usual: usual) { startUsual(usual) }
                         .staggeredAppear(0)
+                        .padding(.top, 16)
                 }
-                PromoCard { showingArea = true }
+                // Grows into the room the rest leaves and gives it back first.
+                // Its ideal height is small, so the one-screen layout is the
+                // one ViewThatFits picks at every normal text size.
+                Illustration.folded.image
+                    .resizable()
+                    .scaledToFit()
+                    .padding(18)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 48, idealHeight: 96, maxHeight: 300)
+                    .background(Circle().fill(Theme.accent.opacity(0.12)).padding(6))
+                    .padding(.vertical, 12)
+                    .accessibilityHidden(true)
+                facts
             }
             .padding(.horizontal, 20)
             .offset(y: parting ? -140 : 0)
             .opacity(parting ? 0 : 1)
             .animation(Self.partCurve, value: parting)
 
-            Spacer(minLength: 24)
-
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Self.factsFootnote)
+                    .font(.app(.caption))
+                    .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                    .padding(.horizontal, 20)
+                    .opacity(parting ? 0 : 1)
+                    .animation(Self.partCurve, value: parting)
                 searchBar
-                    .zIndex(1)   // over the promo as it passes it
+                    .zIndex(1)   // over the headline as it passes it
                 serviceGrid
                     .padding(.horizontal, 20)
                     .offset(y: parting ? 280 : 0)
@@ -109,32 +145,95 @@ struct OrdersView: View {
                     .animation(Self.partCurve, value: parting)
             }
         }
-        .padding(.top, 8)
+        .padding(.top, 12)
         .padding(.bottom, 12)
     }
 
-    /// What Crease does, as three illustrated tiles. Each one opens the
-    /// booking with that service already chosen.
+    static let headline = "Laundry back in hours, not days."
+    static let factsFootnote = "*At select shops. Dry cleaning takes about 2 days."
+
+    /// "Good morning" until noon, "Good afternoon" until five, "Good
+    /// evening" after; the small hours count as evening.
+    static func greeting(at date: Date, calendar: Calendar = .current) -> String {
+        switch calendar.component(.hour, from: date) {
+        case 5..<12: "Good morning"
+        case 12..<17: "Good afternoon"
+        default: "Good evening"
+        }
+    }
+
+    /// Hours, 3 mi, $2 — one button that shows the service area. Three across;
+    /// at the accessibility text sizes three columns break words, so they stack.
+    private var facts: some View {
+        Button { showingArea = true } label: {
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(spacing: 12) { factCells }
+                } else {
+                    HStack(spacing: 0) {
+                        fact("Hours*", "wash & fold")
+                        factDivider
+                        fact("3 mi", "from Fulton St")
+                        factDivider
+                        fact("$2", "a pound")
+                    }
+                }
+            }
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("Wash and fold back in hours at select shops. Picked up within 3 miles of Fulton Street. $2.00 a pound.")
+        .accessibilityHint("Shows where we pick up")
+        .accessibilityIdentifier("home.facts")
+    }
+
+    @ViewBuilder private var factCells: some View {
+        fact("Hours*", "wash & fold")
+        fact("3 mi", "from Fulton St")
+        fact("$2", "a pound")
+    }
+
+    private func fact(_ figure: String, _ caption: String) -> some View {
+        VStack(spacing: 2) {
+            Text(figure)
+                .font(.app(.title2).weight(.bold))
+                .foregroundStyle(Theme.accent)
+            Text(caption)
+                .font(.app(.caption))
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var factDivider: some View {
+        Rectangle().fill(Theme.line).frame(width: 1, height: 34)
+    }
+
+    /// What Crease does, as three compact illustrated tiles (the headline
+    /// above now says how it's priced). Each one opens the booking with that
+    /// service already chosen.
     private var serviceGrid: some View {
         HStack(alignment: .top, spacing: 10) {
             ForEach(Array(ServiceKind.allCases.enumerated()), id: \.element.id) { i, kind in
                 Button { start(BookingIntent(kind: kind)) } label: {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
                         kind.illustration.image
                             .resizable()
                             .scaledToFit()
-                            .padding(14)
+                            .padding(10)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 104)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .frame(height: 76)
+                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         Text(kind.label)
-                            .font(.app(.subheadline).weight(.semibold))
+                            .font(.app(.footnote).weight(.semibold))
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                        Text(kind == .washFold ? "By the pound" : "Per item")
-                            .font(.app(.caption))
-                            .foregroundStyle(Theme.muted)
                     }
                     .contentShape(Rectangle())
                 }
@@ -286,40 +385,7 @@ struct FlyingSearchBar: View {
     }
 }
 
-/// The promo card: one fact worth knowing — where the couriers actually
-/// reach. No invented discounts: there are none.
-struct PromoCard: View {
-    let onLearnMore: () -> Void
-
-    var body: some View {
-        HStack(spacing: 14) {
-            IllustrationTile(art: .map, size: 76, fill: Theme.raised, inset: 0.1)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Pickups across Brooklyn")
-                    .font(.app(.headline))
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("A courier collects within three miles of Fulton Street and brings it back clean.")
-                    .font(.app(.footnote))
-                    .foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(action: onLearnMore) {
-                    Text("Learn more")
-                        .font(.app(.footnote).weight(.semibold))
-                        .foregroundStyle(Theme.onInk)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Theme.ink, in: Capsule())
-                }
-                .buttonStyle(PressableStyle())
-                .padding(.top, 2)
-            }
-        }
-        .softCard(padding: 16)
-    }
-}
-
-/// What "Learn more" opens: the service area, in words.
+/// What a tap on Home's facts opens: the service area, in words.
 struct ServiceAreaSheet: View {
     @Environment(\.dismiss) private var dismiss
 
