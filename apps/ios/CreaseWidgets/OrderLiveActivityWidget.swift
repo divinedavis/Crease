@@ -114,14 +114,12 @@ struct TripLockScreenView: View {
                     Text(state.detail).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
                 }
                 Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("crease")
-                        .font(.system(size: 15, weight: .bold, design: .serif).italic())
-                        .foregroundStyle(WidgetStyle.accentOnDark)
-                    Text(attributes.shortCode)
-                        .font(.caption.weight(.semibold).monospaced())
-                        .foregroundStyle(.white.opacity(0.75))
-                }
+                // The order code alone: the app icon on the left already says
+                // whose card this is (owner, 2026-11-30: "Remove the crease
+                // text since we have the logo on the left already").
+                Text(attributes.shortCode)
+                    .font(.caption.weight(.semibold).monospaced())
+                    .foregroundStyle(.white.opacity(0.75))
             }
             StepTrack(step: state.step, count: attributes.stepLabels.count,
                       lit: WidgetStyle.accentOnDark, unlit: .white.opacity(0.25))
