@@ -58,11 +58,14 @@ struct BookPickupView: View {
     }
 
     @State private var camera: MapCameraPosition = .automatic
-    /// The driving route to the shop, and how much of it is drawn so far: the
-    /// line grows from the door to the shop when the screen opens, the way a
-    /// ride app draws a trip in.
+    /// The driving route to the shop: a solid accent line, with the Comet
+    /// streak running along it (RouteComet) once the camera has framed it.
     @State private var route: [CLLocationCoordinate2D] = []
-    @State private var drawnPoints = 0
+    /// The route, and the door, in the map view's own points, kept current as
+    /// the map moves, for what is drawn over it.
+    @State private var routeOnScreen: [CGPoint] = []
+    @State private var pickupOnScreen: CGPoint?
+    @State private var cometStart = Date.distantFuture
     /// The strip of map the customer can actually see: below the address bar
     /// and above the options sheet, which covers more than half the screen.
     /// The trip is framed into that strip, not into the middle of the whole
@@ -374,35 +377,69 @@ struct BookPickupView: View {
     }
 
     private var map: some View {
-        Map(position: $camera) {
-            Annotation("Pickup", coordinate: pickup.coordinate, anchor: .center) {
-                // "Driver", not a bare duration: the only time this screen
-                // can honestly quote is the courier's arrival, never the
-                // whole cycle (testBookingQuotesOnlyTheDriverEta).
-                RouteEndpoint(square: false, caption: selected.pickupEtaMinutes.map { "Driver \($0) min" })
-            }
-            if let c = cleanerCoordinate {
-                Annotation(cleaner?.name ?? "Cleaner", coordinate: c, anchor: .center) {
-                    RouteEndpoint(square: true, caption: nil)
+        MapReader { proxy in
+            Map(position: $camera) {
+                // The door's caption is drawn over the map (mapOverlay), so the
+                // streak passes under it rather than across it.
+                Annotation("Pickup", coordinate: pickup.coordinate, anchor: .center) {
+                    RouteEndpoint(square: false)
                 }
-                if drawnPoints > 1 {
-                    MapPolyline(coordinates: Array(route.prefix(drawnPoints)))
-                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                if let c = cleanerCoordinate {
+                    Annotation(cleaner?.name ?? "Cleaner", coordinate: c, anchor: .center) {
+                        RouteEndpoint(square: true)
+                    }
+                    if route.count > 1 {
+                        MapPolyline(coordinates: route)
+                            .stroke(Theme.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    }
                 }
             }
-        }
-        .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
-        // A reader that itself ignores the safe area reports the full-bleed
-        // frame; onGeometryChange on the map reports only its safe part.
-        .background {
-            GeometryReader { g in
-                Color.clear
-                    .onAppear { mapFrame = Self.vertical(g.frame(in: .global)) }
-                    .onChange(of: g.size) { _, _ in mapFrame = Self.vertical(g.frame(in: .global)) }
+            .onMapCameraChange(frequency: .continuous) { _ in locateOnScreen(proxy) }
+            // A new route (set with its start time) before the camera moves.
+            .onChange(of: cometStart) { _, _ in locateOnScreen(proxy) }
+            .overlay { mapOverlay }
+            .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+            // A reader that itself ignores the safe area reports the full-bleed
+            // frame; onGeometryChange on the map reports only its safe part.
+            .background {
+                GeometryReader { g in
+                    Color.clear
+                        .onAppear { mapFrame = Self.vertical(g.frame(in: .global)) }
+                        .onChange(of: g.size) { _, _ in mapFrame = Self.vertical(g.frame(in: .global)) }
+                }
+                .ignoresSafeArea()
             }
             .ignoresSafeArea()
         }
-        .ignoresSafeArea()
+    }
+
+    private func locateOnScreen(_ proxy: MapProxy) {
+        routeOnScreen = route.compactMap { proxy.convert($0, to: .local) }
+        pickupOnScreen = proxy.convert(pickup.coordinate, to: .local)
+    }
+
+    /// Over the map: the Comet streak (not under Reduce Motion), the two ends
+    /// again so the streak never covers them, and the door's caption on top.
+    /// "Driver", not a bare duration: the only time this screen can honestly
+    /// quote is the courier's arrival, never the whole cycle
+    /// (testBookingQuotesOnlyTheDriverEta).
+    @ViewBuilder private var mapOverlay: some View {
+        ZStack {
+            if !reduceMotion, cleanerCoordinate != nil, routeOnScreen.count > 1 {
+                RouteComet(points: routeOnScreen, start: cometStart)
+                RouteEndpoint.dot(square: false).position(routeOnScreen[0])
+                RouteEndpoint.dot(square: true).position(routeOnScreen[routeOnScreen.count - 1])
+            }
+            if let at = pickupOnScreen, let minutes = selected.pickupEtaMinutes {
+                RouteEndpoint.caption("Driver \(minutes) min")
+                    // Its bottom edge 4 pt above the 34 pt marker around the door.
+                    .frame(width: 240, height: 60, alignment: .bottom)
+                    .position(x: at.x, y: at.y - 17 - 4 - 30)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .allowsHitTesting(false)
+        .animation(Motion.settle, value: selected.pickupEtaMinutes)
     }
 
     private struct RouteKey: Equatable {
@@ -411,30 +448,23 @@ struct BookPickupView: View {
     }
 
     /// Fetches the driving route (one free MapKit request per pickup/shop
-    /// pair) and draws it in over half a second. Falls back to a straight
-    /// line when directions are unavailable, so the map never shows nothing.
+    /// pair), frames it, and sets the Comet going once the camera has
+    /// settled. Falls back to a straight line when directions are
+    /// unavailable, so the map never shows nothing.
     private func drawRoute() async {
-        guard let shop = cleanerCoordinate else { route = []; drawnPoints = 0; return }
+        guard let shop = cleanerCoordinate else { route = []; cometStart = .distantFuture; return }
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: pickup.coordinate))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: shop))
         request.transportType = .automobile
         let found = try? await MKDirections(request: request).calculate().routes.first?.polyline.coordinates
         guard !Task.isCancelled else { return }
-        route = RoutePath.densified(found ?? [pickup.coordinate, shop])
+        route = found ?? [pickup.coordinate, shop]
         // The road can bow well outside the two endpoints; frame what is
         // about to be drawn.
         frameRoute()
-        if reduceMotion { drawnPoints = route.count; return }
-        drawnPoints = 0
-        let frames = 28
-        for frame in 1...frames {
-            try? await Task.sleep(for: .milliseconds(18))
-            guard !Task.isCancelled else { return }
-            // Ease-out: fast from the door, settling as it reaches the shop.
-            let t = 1 - pow(1 - Double(frame) / Double(frames), 3)
-            drawnPoints = max(2, Int((Double(route.count) * t).rounded()))
-        }
+        // The camera's framing animation runs 0.9 s.
+        cometStart = Date().addingTimeInterval(1.0)
     }
 
     private var cleanerCoordinate: CLLocationCoordinate2D? { cleaner?.coordinate }
@@ -1002,53 +1032,56 @@ struct BookPickupView: View {
 
 /// A route's end as a ride app draws it: a ring for where the trip starts, a
 /// square for where it ends, ink on canvas so it reads on either map style.
-/// The start can carry a caption bubble (the driver's ETA).
+/// The driver's ETA tag above the door is drawn over the map (mapOverlay).
 struct RouteEndpoint: View {
     let square: Bool
-    let caption: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
 
     var body: some View {
-        VStack(spacing: 4) {
-            if let caption {
-                Text(caption)
-                    .font(.app(.caption).weight(.bold))
-                    .foregroundStyle(Theme.onInk)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Theme.ink, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .transition(.scale.combined(with: .opacity))
+        ZStack {
+            if !square {
+                Circle()
+                    .fill(Theme.ink.opacity(0.18))
+                    .frame(width: 34, height: 34)
+                    .scaleEffect(pulse ? 1.25 : 0.7)
+                    .opacity(pulse ? 0 : 1)
             }
-            ZStack {
-                if !square {
-                    Circle()
-                        .fill(Theme.ink.opacity(0.18))
-                        .frame(width: 34, height: 34)
-                        .scaleEffect(pulse ? 1.25 : 0.7)
-                        .opacity(pulse ? 0 : 1)
-                }
-                Group {
-                    if square {
-                        Rectangle().fill(Theme.ink).frame(width: 14, height: 14)
-                            .overlay(Rectangle().fill(Theme.onInk).frame(width: 5, height: 5))
-                    } else {
-                        Circle().fill(Theme.ink).frame(width: 16, height: 16)
-                            .overlay(Circle().fill(Theme.onInk).frame(width: 6, height: 6))
-                    }
-                }
-                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-            }
-            .frame(width: 34, height: 34)
+            Self.dot(square: square)
         }
+        .frame(width: 34, height: 34)
         .onAppear {
             guard !square, !reduceMotion else { return }
             withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { pulse = true }
         }
     }
+
+    /// The marker itself: a dot at the door, a square at the shop. Also drawn
+    /// over the Comet streak, so the streak passes under the ends.
+    static func dot(square: Bool) -> some View {
+        Group {
+            if square {
+                Rectangle().fill(Theme.ink).frame(width: 14, height: 14)
+                    .overlay(Rectangle().fill(Theme.onInk).frame(width: 5, height: 5))
+            } else {
+                Circle().fill(Theme.ink).frame(width: 16, height: 16)
+                    .overlay(Circle().fill(Theme.onInk).frame(width: 6, height: 6))
+            }
+        }
+        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+    }
+
+    /// The tag above the door ("Driver 4 min").
+    static func caption(_ text: String) -> some View {
+        Text(text)
+            .font(.app(.caption).weight(.bold))
+            .foregroundStyle(Theme.onInk)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Theme.ink, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
 }
 
-/// Route geometry for the draw-in animation.
 /// Fits a trip into part of a map view (owner, 2026-11-23: "the map should
 /// have the full view of the trip"). The options sheet covers the bottom of
 /// the booking map, so centring the trip on the whole view hid the shop
@@ -1088,37 +1121,7 @@ enum RouteFraming {
             height: mapSize.height * k
         )
     }
-}
 
-enum RoutePath {
-    /// Directions come back with long straight runs as two points, which
-    /// would draw in jumps. Splits every leg so no step covers more than a
-    /// small share of the whole, giving the line an even speed.
-    static func densified(_ points: [CLLocationCoordinate2D], minimum: Int = 40) -> [CLLocationCoordinate2D] {
-        guard points.count >= 2 else { return points }
-        let lengths = zip(points, points.dropFirst()).map { distance($0, $1) }
-        let total = lengths.reduce(0, +)
-        guard total > 0 else { return points }
-        let step = total / Double(minimum)
-        var out: [CLLocationCoordinate2D] = [points[0]]
-        for (i, length) in lengths.enumerated() {
-            let a = points[i], b = points[i + 1]
-            let pieces = max(1, Int((length / step).rounded(.up)))
-            for k in 1...pieces {
-                let t = Double(k) / Double(pieces)
-                out.append(CLLocationCoordinate2D(
-                    latitude: a.latitude + (b.latitude - a.latitude) * t,
-                    longitude: a.longitude + (b.longitude - a.longitude) * t
-                ))
-            }
-        }
-        return out
-    }
-
-    private static func distance(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
-        let dLat = a.latitude - b.latitude, dLon = (a.longitude - b.longitude) * cos(a.latitude * .pi / 180)
-        return (dLat * dLat + dLon * dLon).squareRoot()
-    }
 }
 
 extension MKPolyline {

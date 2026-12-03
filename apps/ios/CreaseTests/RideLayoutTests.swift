@@ -3,31 +3,8 @@ import XCTest
 @testable import Crease
 
 /// The pieces of the ride-hailing redesign (2026-10-08) that are logic rather
-/// than layout: the route the booking map draws in, and Rebook.
+/// than layout: Rebook.
 final class RideLayoutTests: XCTestCase {
-    private let door = CLLocationCoordinate2D(latitude: 40.6890, longitude: -73.9650)
-    private let shop = CLLocationCoordinate2D(latitude: 40.6830, longitude: -73.9560)
-
-    func testAStraightRouteIsSplitIntoEvenSteps() {
-        let path = RoutePath.densified([door, shop], minimum: 40)
-        XCTAssertGreaterThanOrEqual(path.count, 41, "two points must become enough to draw smoothly")
-        XCTAssertEqual(path.first?.latitude, door.latitude)
-        XCTAssertEqual(path.last!.latitude, shop.latitude, accuracy: 1e-9)
-        XCTAssertEqual(path.last!.longitude, shop.longitude, accuracy: 1e-9)
-    }
-
-    func testARouteKeepsEveryTurn() {
-        let corner = CLLocationCoordinate2D(latitude: door.latitude, longitude: shop.longitude)
-        let path = RoutePath.densified([door, corner, shop], minimum: 10)
-        XCTAssertTrue(path.contains { abs($0.latitude - corner.latitude) < 1e-9 && abs($0.longitude - corner.longitude) < 1e-9 },
-                      "densifying must not cut the corner the directions turned at")
-    }
-
-    func testDegenerateRoutesComeBackAsGiven() {
-        XCTAssertEqual(RoutePath.densified([door]).count, 1)
-        XCTAssertEqual(RoutePath.densified([door, door]).count, 2)
-    }
-
     private let cleaner = Cleaner(id: UUID(), name: "Fulton Cleaners", phone: nil, line1: nil,
                                   city: "Brooklyn", state: "NY", turnaroundHours: 48, lat: nil, lng: nil)
 

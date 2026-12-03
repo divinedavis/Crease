@@ -1507,7 +1507,7 @@ final class CreaseUITests: XCTestCase {
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: option)
         XCTAssertEqual(XCTWaiter().wait(for: [selected], timeout: 5), .completed,
                        "the tier picked on Services should open selected")
-        sleep(2)   // the route draws in
+        sleep(2)   // the camera frames the trip and the Comet starts
         attach(app, "booking-from-tile")
     }
 
