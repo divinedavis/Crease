@@ -1,51 +1,51 @@
 {
   "PerformanceTests/testLaunch() :: Duration (ApplicationFirstFramePresentationResponsive)": {
     "history": [
-      0.9993,
       1.0025,
       0.9716,
       0.9808,
-      0.9905
+      0.9905,
+      1.0214
     ],
     "unit": "s"
   },
   "PerformanceTests/testLaunchToOrderList() :: Clock Monotonic Time": {
     "history": [
-      4.111,
       4.091,
       4.0988,
       4.0662,
-      4.084
+      4.084,
+      4.1184
     ],
     "unit": "s"
   },
   "PerformanceTests/testOpenBooking() :: Absolute Memory Physical (crease)": {
     "history": [
-      82823.496,
       82938.16,
       82757.936,
       84101.448,
-      85117.256
+      85117.256,
+      84592.968
     ],
     "unit": "kB"
   },
   "PerformanceTests/testOpenBooking() :: Clock Monotonic Time": {
     "history": [
-      1.3883,
       1.3966,
       1.3978,
       1.3803,
-      1.3941
+      1.3941,
+      1.3976
     ],
     "unit": "s"
   },
   "PerformanceTests/testOpenBooking() :: Memory Peak Physical (crease)": {
     "history": [
-      82954.568,
       83052.848,
       82905.392,
       84183.368,
-      85248.328
+      85248.328,
+      84920.648
     ],
     "unit": "kB"
   },
@@ -53,9 +53,9 @@
     "history": [
       802.816,
       802.816,
-      802.816,
       835.584,
-      704.512
+      704.512,
+      688.128
     ],
     "unit": "kB"
   }
