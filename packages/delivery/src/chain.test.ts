@@ -29,10 +29,11 @@ test('a real carrier wins even when the simulator is cheaper', () => {
   });
 });
 
-test('the simulator is taken when nothing real answered', async () => {
+test('a real order is never given the simulator, even when nothing real answered', async () => {
+  // Live money since 9/24 and a live courier since 12/8: a paid order handed
+  // to the simulator would show a pickup nobody makes. Better to fail the leg.
   const chain = new ProviderChain([stub('mock', 600, true)]);
-  const best = await chain.bestQuote(REQ);
-  assert.equal(best?.provider.name, 'mock');
+  assert.equal(await chain.bestQuote(REQ), undefined);
 });
 
 test('simulatedOnly refuses the real carrier however cheap it is', async () => {

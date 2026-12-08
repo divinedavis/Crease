@@ -33,7 +33,9 @@ export class ProviderChain {
 
   /**
    * Cheapest usable quote among REAL carriers, with the provider that gave it.
-   * The simulator is only ever returned when nothing real answered.
+   * A real order never gets the simulator, even when nothing real answered:
+   * it returns undefined and the leg fails, rather than show a paying
+   * customer a pickup nobody will make.
    *
    * `simulatedOnly` inverts that for orders that must never reach a road: App
    * Review's account, and demo walkthroughs. It is a filter on the pool rather
@@ -45,9 +47,7 @@ export class ProviderChain {
     req: QuoteRequest,
     opts: { simulatedOnly?: boolean } = {},
   ): Promise<{ provider: DeliveryProvider; quote: Quote } | undefined> {
-    const pool = opts.simulatedOnly
-      ? this.active().filter((p) => p.simulated)
-      : this.active();
+    const pool = this.active().filter((p) => Boolean(p.simulated) === Boolean(opts.simulatedOnly));
     const results = await Promise.allSettled(
       pool.map(async (provider) => ({ provider, quote: await provider.quote(req) })),
     );
@@ -61,19 +61,14 @@ export class ProviderChain {
 
     if (usable.length === 0) return undefined;
 
-    // A simulator must never win on price. The mock quotes ~$6-12 by design,
-    // which undercuts any real courier network, so a pure cheapest-wins rule
-    // means the day real credentials land every order silently routes to a
-    // simulated driver — real order rows advancing, real Stripe payouts, no
-    // one ever collecting the clothes.
-    //
-    // Disabling the mock is not the fix either: production runs it with no
-    // carrier credentials, so an empty chain fails every booking into
-    // charge-then-refund. So real carriers compete on price among themselves
-    // and the mock is selected only when it is the last thing standing.
-    const real = usable.filter((u) => !u.provider.simulated);
-    const contenders = real.length > 0 ? real : usable;
-    return contenders.reduce((a, b) => (b.quote.feeCents < a.quote.feeCents ? b : a));
+    // The pool is already one kind only. A simulator must never serve a real
+    // order: it quotes ~$6-12 by design, under any real courier, and it used
+    // to be the fallback "when nothing real answered" — harmless while
+    // production had no carrier credentials, but with live payments (9/24)
+    // and a live courier (Shipday, 12/8) it meant a paid order showing a
+    // pickup nobody makes. Real orders now fail the leg instead; review and
+    // demo orders (simulatedOnly) still get only the simulator.
+    return usable.reduce((a, b) => (b.quote.feeCents < a.quote.feeCents ? b : a));
   }
 }
 
