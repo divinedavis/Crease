@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { ShipdayProvider } from './shipday.js';
+import { ShipdayProvider, shipdayServices } from './shipday.js';
 import { DeliveryProviderError } from './types.js';
 import type { CreateDeliveryRequest, QuoteRequest } from './types.js';
 
@@ -71,7 +71,7 @@ const ANSWERS = [
 
 test('quote asks for availability with the Basic key and takes the cheapest, fees included', async () => {
   const { impl, seen } = fakeFetch([{ status: 200, body: ANSWERS }]);
-  const q = await provider(impl).quote(REQ);
+  const q = await provider(impl, { services: ['DoorDash', 'Uber', 'MotoClick'] }).quote(REQ);
   assert.equal(seen[0].method, 'POST');
   assert.equal(seen[0].url, 'https://api.shipday.com/on-demand/availability');
   assert.equal(seen[0].headers.authorization, 'Basic sd-key');
@@ -83,9 +83,42 @@ test('quote asks for availability with the Basic key and takes the cheapest, fee
   assert.equal(q.expiresAt, new Date(NOW + 5 * 60_000).toISOString());
 });
 
+test('by default only DoorDash is booked: a laundry bag needs a car, and Uber may send a bike', async () => {
+  const { impl } = fakeFetch([{ status: 200, body: ANSWERS }]);
+  const q = await provider(impl).quote(REQ);
+  assert.equal(q.quoteId, 'DoorDash');            // Uber is cheaper but not allowed
+  assert.equal(q.feeCents, 1150);
+});
+
+test('createDelivery assigns only an allowed courier', async () => {
+  const { impl, seen } = fakeFetch([
+    { status: 200, body: [] },
+    { status: 200, body: { orderId: 777 } },
+    { status: 200, body: ANSWERS },
+    { status: 200, body: { success: true } },
+    { status: 200, body: [] },
+  ]);
+  await provider(impl).createDelivery(CREATE).catch(() => undefined);
+  const assign = seen.find((r) => r.url.endsWith('/on-demand/assign'));
+  assert.equal(assign?.body.name, 'DoorDash');
+});
+
+test('with only Uber offering, the default refuses rather than booking Uber', async () => {
+  const { impl } = fakeFetch([{ status: 200, body: [ANSWERS[2]] }]);
+  const q = await provider(impl).quote(REQ);
+  assert.ok(q.unavailableReason);
+  assert.ok(Number.isNaN(q.feeCents));
+});
+
+test('SHIPDAY_SERVICES widens or narrows the list; blank means the default', () => {
+  assert.deepEqual(shipdayServices('DoorDash, Uber'), ['DoorDash', 'Uber']);
+  assert.equal(shipdayServices(''), undefined);
+  assert.equal(shipdayServices(undefined), undefined);
+});
+
 test('quote reports why nobody can take the leg', async () => {
   const { impl } = fakeFetch([{ status: 200, body: [ANSWERS[1]] }]);
-  const q = await provider(impl).quote(REQ);
+  const q = await provider(impl, { services: ['DoorDash', 'Uber', 'MotoClick'] }).quote(REQ);
   assert.equal(q.unavailableReason, 'MotoClick: Outside Delivery Zone');
   assert.ok(Number.isNaN(q.feeCents));
 });
@@ -107,7 +140,7 @@ test('createDelivery inserts the order under our leg id, estimates and assigns t
     { status: 200, body: { orderId: 777, thirdPartyName: 'Uber', totalBillableAmount: 12.74, trackingUrl: 'https://dispatch.shipday.com/tracking/x' } },
     { status: 200, body: [order('NOT_ACCEPTED')] },
   ]);
-  const s = await provider(impl).createDelivery(CREATE);
+  const s = await provider(impl, { services: ['DoorDash', 'Uber', 'MotoClick'] }).createDelivery(CREATE);
 
   assert.equal(seen[0].url, 'https://api.shipday.com/orders/leg_abc-123');
   const body = seen[1].body;

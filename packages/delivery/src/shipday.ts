@@ -87,8 +87,21 @@ export interface ShipdayOptions {
   /** The token set on the Shipday webhook (max 32 chars). Unset = every webhook refused. */
   webhookToken?: string;
   apiBase?: string;
+  /**
+   * The courier networks we may book, by Shipday's service name. Default
+   * DoorDash only: a laundry bag needs a car, Shipday has no vehicle field,
+   * and DoorDash Drive's own default vehicle is a car (owner's call,
+   * 2026-12-08, until Shipday says how to require one for Uber).
+   */
+  services?: string[];
   fetchImpl?: typeof fetch;
   now?: () => number;
+}
+
+/** Comma list (e.g. "DoorDash,Uber") to service names; blank = the default. */
+export function shipdayServices(list?: string): string[] | undefined {
+  const names = (list ?? '').split(',').map((n) => n.trim()).filter(Boolean);
+  return names.length ? names : undefined;
 }
 
 export class ShipdayProvider implements DeliveryProvider {
@@ -102,7 +115,10 @@ export class ShipdayProvider implements DeliveryProvider {
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.base = (opts.apiBase ?? API_BASE).replace(/\/+$/, '');
     this.now = opts.now ?? Date.now;
+    this.allowed = new Set((opts.services ?? DEFAULT_SERVICES).map((n) => n.toLowerCase()));
   }
+
+  private readonly allowed: Set<string>;
 
   isConfigured(): boolean {
     return Boolean(this.opts.apiKey);
@@ -115,14 +131,14 @@ export class ShipdayProvider implements DeliveryProvider {
       deliveryAddress: req.dropoff.address,
       ...(Number.isFinite(ready) && ready > this.now() ? { pickUpTime: isoSeconds(ready) } : {}),
     });
-    const best = cheapest(answers);
+    const best = cheapest(answers, this.allowed);
     if (!best) {
       return {
         quoteId: '',
         feeCents: NaN,
         currency: 'usd',
         expiresAt: new Date(this.now()).toISOString(),
-        unavailableReason: failureText(answers),
+        unavailableReason: failureText(answers, this.allowed),
       };
     }
     return {
@@ -161,7 +177,7 @@ export class ShipdayProvider implements DeliveryProvider {
       }
     }
 
-    const best = cheapest(await this.call<any>('GET', `/on-demand/estimate/${orderId}`));
+    const best = cheapest(await this.call<any>('GET', `/on-demand/estimate/${orderId}`), this.allowed);
     if (!best) {
       throw new DeliveryProviderError('shipday: no courier can take this leg', {
         retryable: false,
@@ -423,11 +439,14 @@ function orderState(order: any): string | undefined {
 }
 
 /** Cheapest courier that actually answered, in cents, fees included. */
-function cheapest(answers: unknown): { name: string; fee: number; a: any } | undefined {
+const DEFAULT_SERVICES = ['DoorDash'];
+
+function cheapest(answers: unknown, allowed: Set<string>): { name: string; fee: number; a: any } | undefined {
   const list = Array.isArray(answers) ? answers : answers ? [answers] : [];
   let best: { name: string; fee: number; a: any } | undefined;
   for (const a of list) {
     if (!a || a.error === true || typeof a.name !== 'string' || !a.name) continue;
+    if (!allowed.has(a.name.toLowerCase())) continue;
     const dollars = Number(a.fee);
     if (a.fee === null || a.fee === undefined || !Number.isFinite(dollars)) continue;
     const regulatory = Number(a.regulatoryFee);
@@ -438,8 +457,10 @@ function cheapest(answers: unknown): { name: string; fee: number; a: any } | und
   return best;
 }
 
-function failureText(answers: unknown): string {
-  const list = Array.isArray(answers) ? answers : [];
+function failureText(answers: unknown, allowed: Set<string>): string {
+  const list = (Array.isArray(answers) ? answers : []).filter(
+    (a: any) => typeof a?.name === 'string' && allowed.has(a.name.toLowerCase()),
+  );
   const reasons = list
     .filter((a: any) => a?.error)
     .map((a: any) => [a?.name, a?.errorDescription ?? a?.errorMessage].filter(Boolean).join(': '))

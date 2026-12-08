@@ -119,6 +119,7 @@ export const config = {
     SHIPDAY_API_KEY: process.env.SHIPDAY_API_KEY,
     SHIPDAY_WEBHOOK_TOKEN: process.env.SHIPDAY_WEBHOOK_TOKEN,
     SHIPDAY_API_BASE: process.env.SHIPDAY_API_BASE,
+    SHIPDAY_SERVICES: process.env.SHIPDAY_SERVICES,
     ENABLE_MOCK_COURIER: process.env.ENABLE_MOCK_COURIER,
     // The mock courier runs in this process, so its callbacks should loop
     // straight back to this process. Deriving it from PUBLIC_URL sent them

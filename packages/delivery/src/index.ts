@@ -2,12 +2,12 @@ export * from './types.js';
 export { MockProvider } from './mock.js';
 export { DoorDashDriveProvider, e164 } from './doordashDrive.js';
 export { NashProvider } from './nash.js';
-export { ShipdayProvider } from './shipday.js';
+export { ShipdayProvider, shipdayServices } from './shipday.js';
 
 import { MockProvider } from './mock.js';
 import { DoorDashDriveProvider } from './doordashDrive.js';
 import { NashProvider } from './nash.js';
-import { ShipdayProvider } from './shipday.js';
+import { ShipdayProvider, shipdayServices } from './shipday.js';
 import type { DeliveryProvider, Quote, QuoteRequest } from './types.js';
 
 /**
@@ -90,6 +90,8 @@ export interface BuildChainEnv {
   SHIPDAY_API_KEY?: string;
   SHIPDAY_WEBHOOK_TOKEN?: string;
   SHIPDAY_API_BASE?: string;
+  /** Courier networks Shipday may book, e.g. "DoorDash,Uber". Blank = DoorDash only. */
+  SHIPDAY_SERVICES?: string;
   MOCK_WEBHOOK_URL?: string;
   MOCK_WEBHOOK_SECRET?: string;
   MOCK_SPEED_FACTOR?: string;
@@ -127,6 +129,7 @@ export function buildChain(env: BuildChainEnv): ProviderChain {
       apiKey: env.SHIPDAY_API_KEY,
       webhookToken: env.SHIPDAY_WEBHOOK_TOKEN,
       apiBase: env.SHIPDAY_API_BASE,
+      services: shipdayServices(env.SHIPDAY_SERVICES),
     }),
   ];
 
