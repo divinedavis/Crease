@@ -86,11 +86,22 @@ try {
   ok('booking', false, err.message.slice(0, 400));
 } finally {
   console.log('\nCANCEL');
-  try {
-    const cancelled = await provider.cancelDelivery(externalId);
-    ok('cancelled and removed', cancelled.status === 'cancelled', cancelled.providerStatus);
-  } catch (err) {
-    ok('cancel', false, `${err.message.slice(0, 400)} -- CANCEL BY HAND in the Shipday dashboard (order ${externalId})`);
+  // A real courier may be on the way: keep trying through rate limits (Shipday
+  // answered the first cancel with a 429 on 2026-12-08) before giving up.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const cancelled = await provider.cancelDelivery(externalId);
+      ok('cancelled and removed', cancelled.status === 'cancelled', cancelled.providerStatus);
+      break;
+    } catch (err) {
+      if (err.opts?.retryable && attempt < 6) {
+        console.log(`        cancel try ${attempt}: ${err.message.slice(0, 120)}; retrying`);
+        await new Promise((r) => setTimeout(r, 3000 * attempt));
+        continue;
+      }
+      ok('cancel', false, `${err.message.slice(0, 400)} -- CANCEL BY HAND in the Shipday dashboard (order ${externalId})`);
+      break;
+    }
   }
 }
 
