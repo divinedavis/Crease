@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
- * Verify the Shipday adapter against the real API, without booking anything.
+ * Verify the Shipday adapter against the real API.
  *
  * Shipday has no sandbox: an assigned order is a real courier and a real bill.
- * So this only lists the courier services on the account and prices a Brooklyn
- * leg. The first real booking should be a supervised test order, cancelled
- * from the dashboard if it goes wrong.
+ * By default this only lists the courier services on the account and prices a
+ * Brooklyn leg. --create books the cheapest courier for real and cancels it
+ * straight away (always, even if a check fails), to prove booking works; run it
+ * only with the owner's OK, since Shipday may charge for the cancellation.
  *
- *   SHIPDAY_API_KEY=... node scripts/shipday-check.mjs
+ *   SHIPDAY_API_KEY=... node scripts/shipday-check.mjs [--create]
  */
 import { ShipdayProvider } from '../packages/delivery/dist/index.js';
 
@@ -17,8 +18,9 @@ if (!apiKey) {
   process.exit(1);
 }
 const apiBase = process.env.SHIPDAY_API_BASE ?? 'https://api.shipday.com';
+const CREATE = process.argv.includes('--create');
 const provider = new ShipdayProvider({ apiKey, apiBase });
-console.log(`\nShipday at ${apiBase} (quotes only, never books)`);
+console.log(`\nShipday at ${apiBase}${CREATE ? '  *** BOOKS A REAL COURIER, THEN CANCELS ***' : ' (quotes only, never books)'}`);
 
 let failures = 0;
 const ok = (label, cond, detail = '') => {
@@ -59,5 +61,38 @@ try {
   ok('quote', false, err.message.slice(0, 400));
 }
 
-console.log(failures === 0 ? '\nQUOTE PATH VERIFIED (nothing was booked)\n' : `\n${failures} CHECK(S) FAILED\n`);
+if (!CREATE) {
+  console.log(failures === 0 ? '\nQUOTE PATH VERIFIED (nothing was booked)\n' : `\n${failures} CHECK(S) FAILED\n`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+console.log('\nBOOK');
+const externalId = `crease-check-${Date.now()}`;
+const req = {
+  pickup,
+  dropoff,
+  manifest: { ...manifest, description: 'TEST - Crease booking check, cancelled at once' },
+  externalId,
+  orderReference: 'CHECK01',
+};
+try {
+  const state = await provider.createDelivery(req);
+  ok('courier booked', state.status !== 'cancelled' && state.status !== 'failed', `${state.status} (raw: ${state.providerStatus})`);
+  if (state.trackingUrl) console.log(`        tracking ${state.trackingUrl}`);
+  if (state.feeCents) console.log(`        fee $${(state.feeCents / 100).toFixed(2)}`);
+  const again = await provider.createDelivery(req);
+  ok('replaying the same leg books nothing new', again.providerDeliveryId === state.providerDeliveryId, again.providerDeliveryId);
+} catch (err) {
+  ok('booking', false, err.message.slice(0, 400));
+} finally {
+  console.log('\nCANCEL');
+  try {
+    const cancelled = await provider.cancelDelivery(externalId);
+    ok('cancelled and removed', cancelled.status === 'cancelled', cancelled.providerStatus);
+  } catch (err) {
+    ok('cancel', false, `${err.message.slice(0, 400)} -- CANCEL BY HAND in the Shipday dashboard (order ${externalId})`);
+  }
+}
+
+console.log(failures === 0 ? '\nBOOKING PATH VERIFIED\n' : `\n${failures} CHECK(S) FAILED\n`);
 process.exit(failures === 0 ? 0 : 1);

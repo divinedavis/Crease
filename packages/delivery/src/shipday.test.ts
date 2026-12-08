@@ -237,6 +237,24 @@ test('cancel still deletes an order that never had an on-demand courier', async 
   assert.equal(seen[2].method, 'DELETE');
 });
 
+test('cancel deletes an order whose assign was refused (Shipday answers 500 "not currently assigned")', async () => {
+  const { impl, seen } = fakeFetch([
+    { status: 200, body: [order('NOT_ASSIGNED')] },
+    { status: 500, body: { errorMessage: 'order is not currently assigned to any third party, can not cancel' } },
+    { status: 204 },
+  ]);
+  assert.equal((await provider(impl).cancelDelivery('leg_abc-123')).status, 'cancelled');
+  assert.equal(seen[2].method, 'DELETE');
+});
+
+test('cancel still fails on any other Shipday 500', async () => {
+  const { impl } = fakeFetch([
+    { status: 200, body: [order('NOT_ASSIGNED')] },
+    { status: 500, body: { errorMessage: 'internal error' } },
+  ]);
+  await assert.rejects(provider(impl).cancelDelivery('leg_abc-123'));
+});
+
 test('cancel refuses once the bag is picked up', async () => {
   const { impl, seen } = fakeFetch([{ status: 200, body: [order('PICKED_UP')] }]);
   await assert.rejects(provider(impl).cancelDelivery('leg_abc-123'), (e: any) => e.opts?.providerCode === 'too_late');

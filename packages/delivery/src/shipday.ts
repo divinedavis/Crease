@@ -206,8 +206,13 @@ export class ShipdayProvider implements DeliveryProvider {
     try {
       await this.call<any>('POST', `/on-demand/cancel/${order.orderId}`, {});
     } catch (err) {
-      // 400 = no courier was booked through on-demand; deleting is enough.
-      if (!(err instanceof DeliveryProviderError && err.opts.status === 400)) throw err;
+      // No courier was booked through on-demand (e.g. the assign was refused):
+      // deleting is enough. Shipday says so with a 400, or a 500 "order is not
+      // currently assigned to any third party" (seen live 2026-12-08).
+      const neverBooked =
+        err instanceof DeliveryProviderError &&
+        (err.opts.status === 400 || /not currently assigned to any third party/i.test(err.message));
+      if (!neverBooked) throw err;
     }
     await this.call<any>('DELETE', `/orders/${order.orderId}`);
     return { providerDeliveryId, status: 'cancelled', providerStatus: 'deleted' };
