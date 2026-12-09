@@ -345,6 +345,7 @@ def cmd_submit(asc: ASC, cfg: dict):
     """Send the editable App Store version to App Review.
 
         python3 scripts/asc.py submit
+        python3 scripts/asc.py submit --assets=crease-2026-12   # + header/search drafts
 
     A rejected submission cannot simply be pushed again. Its state is
     UNRESOLVED_ISSUES, and from there the API refuses every move that would
@@ -396,9 +397,28 @@ def cmd_submit(asc: ASC, cfg: dict):
                      "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": created["id"]}},
                      "appStoreVersion": {"data": {"type": "appStoreVersions", "id": version["id"]}}}}})
 
+    # Asset Library header/search images ride in the same submission: an app
+    # has one open review submission at a time, so sending them separately
+    # would have to wait for this one to clear.
+    prefix = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--assets=")), None)
+    if prefix:
+        drafts = [i for i in asc.get(f"/appAssetLibraries/{app_id}/images", limit=200,
+                                     **{"filter[category]": "CREATIVE_ASSETS"})["data"]
+                  if i["attributes"].get("state") == "PREPARE_FOR_SUBMISSION"
+                  and (i["attributes"].get("referenceName") or "").startswith(prefix + "/")]
+        if not drafts:
+            raise SystemExit(f"no draft assets under {prefix}/ (submission {created['id'][:8]} left unsent)")
+        for i in drafts:
+            asc.post("/reviewSubmissionItems", {
+                "data": {"type": "reviewSubmissionItems",
+                         "relationships": {
+                             "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": created["id"]}},
+                             "appAssetLibraryImage": {"data": {"type": "appAssetLibraryImages", "id": i["id"]}}}}})
+            print(f"  + {i['attributes'].get('referenceName')}")
+
     done = asc.patch(f"/reviewSubmissions/{created['id']}", {
         "data": {"type": "reviewSubmissions", "id": created["id"],
-                 "attributes": {"submitted": True}}})["data"]
+                 "attributes": {"submitted": True}}}).json()["data"]
     print(f"submitted version {version['attributes']['versionString']} — "
           f"{done['attributes']['state']}")
 

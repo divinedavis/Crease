@@ -137,6 +137,9 @@ AGE_RATING = {
     "lootBox": False,
     "messagingAndChat": False,
     "parentalControls": False,
+    # Added by Apple 11/2026; null blocks submission. No profiles, feeds or
+    # user-to-user contact in Crease.
+    "socialMedia": False,
     "unrestrictedWebAccess": False,
     "userGeneratedContent": False,
     "ageRatingOverride": "NONE",
