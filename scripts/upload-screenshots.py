@@ -20,7 +20,8 @@ from asc import ASC, load_config  # noqa: E402
 
 import requests  # noqa: E402
 
-PANELS = pathlib.Path(__file__).resolve().parent.parent / "apps/ios/marketing/panels"
+# The December 2026 set (Marracat-style, current app); make_panels.py writes it.
+PANELS = pathlib.Path(__file__).resolve().parent.parent / "apps/ios/marketing/listing-2026-12/out"
 # The 6.9" slot (1320x2868). Apple's screenshot specification makes 6.5" the
 # fallback — "required if screenshots for 6.9" display aren't provided" — and
 # scales the 6.9" set down for every smaller iPhone, so this is the one to fill.
@@ -34,9 +35,9 @@ def main() -> int:
     cfg = load_config()
     asc = ASC(cfg)
 
-    images = sorted(PANELS.glob("panel-*.png"))
+    images = sorted(PANELS.glob("0[0-9].png"))
     if not images:
-        print(f"no panels in {PANELS} — run apps/ios/marketing/compose.py first")
+        print(f"no panels in {PANELS} — run apps/ios/marketing/listing-2026-12/make_panels.py first")
         return 1
 
     versions = asc.get(f"/apps/{cfg['ASC_APP_ID']}/appStoreVersions", **{"limit": 10})["data"]

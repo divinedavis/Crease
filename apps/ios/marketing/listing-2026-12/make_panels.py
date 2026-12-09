@@ -44,9 +44,9 @@ BUBBLES = [
     ("02-services", (200, 735, 480, 1025), 1640),     # dry cleaning shirt
     ("02-services", (825, 735, 1100, 1015), 2380),    # wash & fold basket
     ("02-services", (200, 1335, 480, 1600), 1640),    # pressing iron
-    ("07-tracking", (62, 412, 370, 718), 2380),       # washing machine
+    ("07-tracking", (100, 450, 335, 685), 2380),      # washing machine
     ("06-activity", (116, 1722, 318, 1922), 1640),    # the courier
-    ("01-home", (380, 900, 940, 1420), 2380),         # the folded stack
+    ("02-services", (830, 2085, 1100, 2330), 2380),   # the folded stack
 ]
 
 
@@ -111,7 +111,7 @@ def build():
         # cropped square, so nothing is cut off at the rim.
         shot = Image.open(RAW / f"{name}.png").convert("RGB").crop(box)
         s = round(max(shot.size) * 1.12)
-        bg = shot.getpixel((4, 4))
+        bg = shot.getpixel((2, shot.height // 2))
         sq = Image.new("RGB", (s, s), bg)
         sq.paste(shot, ((s - shot.width) // 2, (s - shot.height) // 2))
         shot = sq
