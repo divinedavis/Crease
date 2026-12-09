@@ -92,15 +92,16 @@ PAYMENTS
 Payments are processed live through Stripe. The card is authorized (not charged) at booking, because the final price depends on the shop's count when the bag is opened; the customer approves anything above the authorized amount before it is charged.
 
 APPLE PAY (GUIDELINE 2.1 — WHERE TO FIND IT)
-Thank you for the two reviews of this. You were right that Apple Pay could not be found: builds 42 and 43 showed nothing about Apple Pay unless the device already had a card in Wallet, so on the review iPad the payment row simply read "Card". Build 45 fixes that, and Apple Pay is now visible whether or not Wallet has a card on it.
-
-Apple Pay is integrated at checkout through Stripe's payment sheet, merchant ID merchant.com.divinedavis.crease. To see it:
+Apple Pay is integrated at checkout through Stripe's payment sheet, merchant ID merchant.com.divinedavis.crease. It is shown whether or not the device has a card in Wallet. To see it:
     1. Sign in with the demo account above ("Continue with email").
     2. Tap "Book a pickup", then tap the saved address "Home — 215 Bedford Ave, Brooklyn, NY 11211".
-    3. Tap the "Wash & fold" row, then "Done" (the bag opens at the shop's 10 lb minimum, so nothing needs adding), then "Continue".
-    4. On the Checkout screen, scroll to the payment row immediately under TOTAL. It carries the Apple Pay mark and reads "Apple Pay" — or "Apple Pay or card" if this device has no Wallet card.
+    3. On the booking screen, tap "Choose what you're sending" at the bottom. In "Your order", choose the "Wash & fold" tab (it opens at the shop's 10 lb minimum, so nothing needs adding), tap "Done", then "Continue".
+    4. On the Checkout screen, scroll to the payment row immediately under TOTAL. It carries the Apple Pay mark and reads "Apple Pay", or "Apple Pay or card" if this device has no Wallet card.
     5. Tap that row. The Payment sheet names Apple Pay, and on a device with no Wallet card it shows Apple's own "Set up Apple Pay" button (PKPaymentButton, .setUp), which opens Wallet.
-    6. With a card in Wallet, tapping "Place Order" opens Stripe's sheet with the Apple Pay button above card entry.
+    6. With a card in Wallet, tapping "Place order" opens Stripe's sheet with the Apple Pay button above card entry.
+
+COURIERS
+Real customer orders are delivered by DoorDash couriers. Orders placed from the demo account are never sent to a real courier: they go to a simulated one, so the order still moves through its stages on screen and nobody is sent to the address.
 
 WHY THE ORDER SITS "AT THE CLEANER"
 An order is two separate deliveries with a two-day gap between them, so a freshly booked order will not complete during a short review session. The order list and detail screens show the full journey at every stage.
