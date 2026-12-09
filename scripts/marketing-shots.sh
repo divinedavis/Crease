@@ -63,8 +63,8 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   # the test gave them, which is what the composer keys off.
   python3 "$ROOT/scripts/lib/name-shots.py" "$OUT"
 
-  if compgen -G "$OUT/05-tracking*" >/dev/null; then
-    echo "==> all five screens captured"
+  if compgen -G "$OUT/07-tracking*" >/dev/null; then
+    echo "==> all screens captured"
     exit 0
   fi
   echo "==> the Orders list came back empty; retrying with a new session" >&2

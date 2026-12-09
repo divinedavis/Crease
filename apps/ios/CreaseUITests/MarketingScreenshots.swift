@@ -40,7 +40,14 @@ final class MarketingScreenshots: XCTestCase {
     func testCaptureMarketingScreens() {
         let app = launch()
         XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 25))
+        sleep(2)
         shoot(app, "01-home")
+
+        // The service menu tab: the three ways to book, priced.
+        if app.selectTab("Services") {
+            sleep(2)
+            shoot(app, "02-services")
+        }
 
         // Orders are on Activity, not Home (2026-10-10).
         app.openActivity()
@@ -76,7 +83,7 @@ final class MarketingScreenshots: XCTestCase {
             .first(where: { $0.exists }) {
             card.tap()
             sleep(4)
-            shoot(app, "05-tracking")
+            shoot(app, "07-tracking")
             app.navigationBars.buttons.firstMatch.tap()
             sleep(2)
         }
@@ -86,8 +93,13 @@ final class MarketingScreenshots: XCTestCase {
         guard app.buttons["Book a pickup"].waitForExistence(timeout: 8) else { return }
         app.buttons["Book a pickup"].tap()
         guard app.navigationBars["Pickup address"].waitForExistence(timeout: 10) else { return }
-        sleep(2)
-        shoot(app, "02-address")
+        // A fresh simulator asks for location here; answer it so the panel
+        // shows the address screen, not the system prompt over a blank one.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 4) { allow.tap() }
+        sleep(3)
+        shoot(app, "03-address")
 
         // Picking the saved home address skips straight to booking — the fast
         // path, and the screen where the product's actual proposition lives.
@@ -101,15 +113,24 @@ final class MarketingScreenshots: XCTestCase {
 
         // The booking screen needs a moment: it frames the map and loads the
         // partner list before it looks like anything.
-        sleep(6)
-        shoot(app, "03-booking")
+        // The camera frames the trip, then the Comet streak runs door to shop
+        // every 2.1 s; a short burst catches it mid-route in at least one.
+        sleep(5)
+        for frame in ["a", "b", "c", "d", "e"] {
+            shoot(app, "04-booking-\(frame)")
+            usleep(350_000)
+        }
 
         // The service menu: the screen that says what the product actually
         // sells — wash & fold by the pound at the shop's own prices. The old
         // fourth panel photographed the cleaner picker under the headline
         // "your shop, not ours", which stopped being true when migration 0043
         // left one real partner.
-        let chooseItems = app.buttons["Choose what you're sending"]
+        // The opener is the bag row on the booking screen: "Choose what you're
+        // sending" when empty, "Wash & fold …" once the bag remembers a size.
+        let chooseItems = app.buttons
+            .matching(NSPredicate(format: "label CONTAINS 'Wash & fold' OR label CONTAINS 'Choose what'"))
+            .firstMatch
         if chooseItems.waitForExistence(timeout: 8) {
             chooseItems.tap()
             if app.navigationBars["Your order"].waitForExistence(timeout: 10) {
@@ -122,7 +143,7 @@ final class MarketingScreenshots: XCTestCase {
                     for _ in 0..<8 where increment.exists { increment.tap() }
                 }
                 sleep(1)
-                shoot(app, "04-menu")
+                shoot(app, "05-menu")
             }
         }
     }
