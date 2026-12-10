@@ -57,7 +57,7 @@ struct ActivityView: View {
             }
             .background(Theme.canvas)
             .navigationTitle("Activity")
-            .navigationDestination(for: Order.self) { OrderDetailView(order: $0) }
+            .navigationDestination(for: Order.self) { OrderDetailView(order: $0, rebook: rebook) }
             .refreshable { await store.loadOrders() }
         }
     }
@@ -153,6 +153,7 @@ private struct HistoryRow: View {
             }
             .buttonStyle(PressableStyle())
             .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("past-order-row")
 
             if let rebook {
                 Button(action: rebook) {

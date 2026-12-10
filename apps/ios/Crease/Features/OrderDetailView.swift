@@ -11,6 +11,8 @@ struct OrderDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     let order: Order
+    /// Starts a booking from a past order ("Book this again" on the ticket).
+    var rebook: ((UsualOrder) -> Void)?
     @State private var approving = false
     @State private var translatingShopNote = false
     @State private var confirmingCancel = false
@@ -28,6 +30,33 @@ struct OrderDetailView: View {
     }
 
     var body: some View {
+        if live.showsTicket {
+            ticketBody
+        } else {
+            trackingBody
+        }
+    }
+
+    /// A delivered or cancelled order: nothing left to track, so the order
+    /// and its receipt as a ticket (owner, 2026-12-09).
+    private var ticketBody: some View {
+        ScrollView {
+            OrderTicketView(order: live, rebook: rebookThis)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+        }
+        .background(Theme.canvas)
+        .navigationTitle("Crease")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var rebookThis: (() -> Void)? {
+        guard let rebook, let usual = UsualOrder.rebook(live) else { return nil }
+        return { rebook(usual) }
+    }
+
+    private var trackingBody: some View {
         ScrollView {
             VStack(spacing: 16) {
                 statusCard

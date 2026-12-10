@@ -54,4 +54,22 @@ struct ThemeContrastTests {
         }
         for (x, y) in zip(rgb(splash), rgb(canvas)) { #expect(abs(x - y) < 0.003) }
     }
+
+    /// The order ticket's cream type on its terracotta, at both ends of the
+    /// gradient, the dimmed type blended over the card the way it renders.
+    @Test func ticketTypePassesAcrossItsGradient() {
+        func blended(_ fg: Color, _ alpha: Double, over bg: Color) -> Color {
+            let f = UIColor(fg), b = UIColor(bg)
+            var fr: CGFloat = 0, fgc: CGFloat = 0, fb: CGFloat = 0, fa: CGFloat = 0
+            var br: CGFloat = 0, bgc: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 0
+            f.getRed(&fr, green: &fgc, blue: &fb, alpha: &fa)
+            b.getRed(&br, green: &bgc, blue: &bb, alpha: &ba)
+            let a = CGFloat(alpha)
+            return Color(red: fr * a + br * (1 - a), green: fgc * a + bgc * (1 - a), blue: fb * a + bb * (1 - a))
+        }
+        for bg in [Theme.TicketColor.top, Theme.TicketColor.bottom] {
+            #expect(ratio(Theme.TicketColor.cream, bg, .light) >= 4.5)
+            #expect(ratio(blended(Theme.TicketColor.cream, Theme.TicketColor.dimOpacity, over: bg), bg, .light) >= 4.5)
+        }
+    }
 }

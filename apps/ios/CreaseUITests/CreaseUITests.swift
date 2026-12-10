@@ -442,6 +442,44 @@ final class CreaseUITests: XCTestCase {
         attach(app, "order-detail")
     }
 
+    /// A finished order opens as a ticket: the order on the front, the receipt
+    /// on the back, turned over by "View receipt" (owner, 2026-12-09).
+    func testAFinishedOrderOpensAsATicketThatFlipsToItsReceipt() throws {
+        let app = launch(signedIn: true)
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 20))
+        app.openActivity()
+
+        // A row under "Past": every past order is delivered or cancelled in
+        // the seeded data, and only those open as the ticket.
+        let finished = app.buttons.matching(identifier: "past-order-row").firstMatch
+        for _ in 0..<6 where !(finished.exists && finished.isHittable) { app.swipeUp() }
+        guard finished.waitForExistence(timeout: 5) else {
+            throw XCTSkip("no past order to open; run scripts/seed.mjs")
+        }
+        finished.tap()
+
+        XCTAssertTrue(app.otherElements["order-ticket"].waitForExistence(timeout: 10),
+                      "a finished order should open as the ticket")
+        let flip = app.buttons["order-ticket-flip"]
+        XCTAssertTrue(flip.waitForExistence(timeout: 5))
+        XCTAssertEqual(flip.label, "View receipt")
+        attach(app, "ticket-front")
+
+        flip.tap()
+        XCTAssertTrue(app.staticTexts["Receipt"].waitForExistence(timeout: 5), "the back is the receipt")
+        XCTAssertEqual(app.buttons["order-ticket-flip"].label, "View order")
+        attach(app, "ticket-back")
+
+        app.buttons["order-ticket-flip"].tap()
+        XCTAssertTrue(app.buttons["order-ticket-flip"].waitForExistence(timeout: 5))
+        let back = app.buttons["order-ticket-flip"]
+        let deadline = Date().addingTimeInterval(5)
+        while back.label != "View receipt" && Date() < deadline { usleep(200_000) }
+        XCTAssertEqual(back.label, "View receipt", "flipping again returns to the order")
+        let hidden = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.staticTexts["Receipt"])
+        wait(for: [hidden], timeout: 5)
+    }
+
     /// The widget, Live Activity and control open orders with crease:// links.
     /// "current" opens the customer's current order; an id that is not one of
     /// their orders opens nothing, and nothing crashes on a malformed link.
