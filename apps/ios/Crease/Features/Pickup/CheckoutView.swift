@@ -116,8 +116,11 @@ struct CheckoutView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .hostsNoteTranslation(translator)
-        .background(Color(.systemBackground))
+        // Edge to edge: the cover itself is clear, so the booking can show
+        // through while this screen is swiped away.
+        .background(Color(.systemBackground).ignoresSafeArea())
         .safeAreaInset(edge: .bottom) { placeOrderBar }
+        .edgeSwipeBack(enabled: !working) { dismiss() }
         .interactiveDismissDisabled(working)
         .task { await store.loadProfile() }
         // A scheduled time belongs to the tier it was chosen under: switching

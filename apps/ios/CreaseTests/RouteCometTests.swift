@@ -38,4 +38,17 @@ struct RouteCometTests {
             last = head
         }
     }
+
+    @Test func theCarRidesTheHeadAndFadesAtTheShop() throws {
+        #expect(RouteComet.car(at: 0) == nil, "no car before the camera has framed the trip")
+        let leaving = try #require(RouteComet.car(at: 0.01))
+        #expect(leaving.opacity < 1, "fades in at the door")
+        let middle = try #require(RouteComet.car(at: RouteComet.crossing / 2))
+        #expect(abs(middle.fraction - RouteComet.window(at: RouteComet.crossing / 2).to) < 1e-9)
+        #expect(middle.opacity == 1)
+        let arriving = try #require(RouteComet.car(at: RouteComet.crossing - 0.01))
+        #expect(arriving.fraction == 1, "stops at the shop")
+        #expect(arriving.opacity < 0.2, "and fades there")
+        #expect(RouteComet.car(at: RouteComet.crossing + 0.2) == nil, "gone while the line rests")
+    }
 }

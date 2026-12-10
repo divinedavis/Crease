@@ -13,6 +13,12 @@ struct ScheduleReturnView: View {
 
     let order: Order
 
+    /// The next driver free, or a window picked from the days below (owner,
+    /// 2026-12-10: "Users should be able to get a delivery as soon as a rider is
+    /// available and schedule one too"). The dispatcher sends a window that
+    /// starts within the hour to the carrier as on-demand, so "as soon as
+    /// possible" is a window that opens now.
+    @State private var asap = true
     @State private var day = Date()
     @State private var windowIndex = 0
     @State private var submitting = false
@@ -38,6 +44,22 @@ struct ScheduleReturnView: View {
     private func closing(_ index: Int, on day: Date) -> Date? {
         Calendar.current.date(bySettingHour: windows[index].end, minute: 0, second: 0, of: day)
     }
+
+    /// The day's first and last delivery hours. As soon as possible is offered
+    /// only inside them, and not in the last hour: an on-demand courier takes
+    /// up to an hour to arrive, and one sent at night reaches a shop that has
+    /// closed with the clothes inside.
+    private var asapAvailable: Bool {
+        Self.offersAsap(atHour: Calendar.current.component(.hour, from: now))
+    }
+
+    /// 9 AM, when Morning opens, until 7 PM, an hour before Evening closes.
+    static func offersAsap(atHour hour: Int) -> Bool {
+        hour >= 9 && hour < 19
+    }
+
+    /// How long an on-demand delivery is given: the same two hours a pickup is.
+    static let asapSpan: TimeInterval = 2 * 60 * 60
 
     /// The windows still open on a day — the only ones worth offering.
     ///
@@ -77,7 +99,106 @@ struct ScheduleReturnView: View {
                     Eyebrow("When should we bring it back?")
                         .padding(.top, 6)
 
-                    // A week of days as chips, the chosen one black.
+                    HStack(spacing: 12) {
+                        choiceCard(
+                            title: "As soon as possible",
+                            detail: asapAvailable ? "Next available driver" : asapClosedText,
+                            isOn: asap,
+                            enabled: asapAvailable
+                        ) { asap = true }
+                        .accessibilityIdentifier("delivery-asap")
+                        choiceCard(
+                            title: "Schedule",
+                            detail: "Pick a day and time",
+                            isOn: !asap,
+                            enabled: true
+                        ) { asap = false }
+                        .accessibilityIdentifier("delivery-schedule")
+                    }
+
+                    if !asap {
+                        scheduler
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+
+                    Text(asap
+                         ? "A driver collects from \(order.cleaner?.name ?? "the shop") as soon as one is free and brings it straight to you. You'll get a notification when they're on the way."
+                         : "A driver collects from \(order.cleaner?.name ?? "the shop") and delivers within this window. You'll get a notification when they're on the way.")
+                        .font(.app(.footnote))
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let error {
+                        Text(error)
+                            .font(.app(.footnote))
+                            .foregroundStyle(Theme.danger)
+                    }
+                }
+                .padding(20)
+                .animation(Motion.snappy, value: asap)
+            }
+            .background(Theme.canvas)
+            .onAppear {
+                // Open on something bookable: the earliest day that has a
+                // window left, and the earliest window left on it; and on as
+                // soon as possible whenever a driver can still be sent today.
+                now = Date()
+                asap = asapAvailable
+                day = earliestDay
+                windowIndex = openWindows(on: day).first ?? 0
+            }
+            // Moving to another day can strip the selected window out of the
+            // control — today's Evening does not exist on a day that offers
+            // Morning first — and a Picker whose selection matches no tag shows
+            // nothing at all.
+            .onChange(of: day) {
+                if !openWindows(on: day).contains(windowIndex) {
+                    windowIndex = openWindows(on: day).first ?? 0
+                }
+            }
+            .navigationTitle("Delivery time")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Not now") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(submitting ? "…" : "Confirm") { Task { await submit() } }
+                        .disabled(submitting)
+                }
+            }
+        }
+    }
+
+    private func choiceCard(
+        title: String,
+        detail: String,
+        isOn: Bool,
+        enabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button { withAnimation(Motion.snappy) { action() } } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.app(.subheadline).weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(detail)
+                    .font(.app(.footnote))
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .outlineCard(padding: 14, selected: isOn)
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(!enabled)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+    }
+
+    /// A week of days as chips, the chosen one black, and the windows left on
+    /// the chosen day.
+    @ViewBuilder private var scheduler: some View {
+        VStack(alignment: .leading, spacing: 18) {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(dayChoices, id: \.self) { choice in
@@ -128,48 +249,6 @@ struct ScheduleReturnView: View {
                             .accessibilityAddTraits(on ? [.isSelected] : [])
                         }
                     }
-
-                    Text("A driver collects from \(order.cleaner?.name ?? "the shop") and delivers within this window. You'll get a notification when they're on the way.")
-                        .font(.app(.footnote))
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    if let error {
-                        Text(error)
-                            .font(.app(.footnote))
-                            .foregroundStyle(Theme.danger)
-                    }
-                }
-                .padding(20)
-            }
-            .background(Theme.canvas)
-            .onAppear {
-                // Open on something bookable: the earliest day that has a
-                // window left, and the earliest window left on it.
-                now = Date()
-                day = earliestDay
-                windowIndex = openWindows(on: day).first ?? 0
-            }
-            // Moving to another day can strip the selected window out of the
-            // control — today's Evening does not exist on a day that offers
-            // Morning first — and a Picker whose selection matches no tag shows
-            // nothing at all.
-            .onChange(of: day) {
-                if !openWindows(on: day).contains(windowIndex) {
-                    windowIndex = openWindows(on: day).first ?? 0
-                }
-            }
-            .navigationTitle("Schedule delivery")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Not now") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(submitting ? "…" : "Confirm") { Task { await submit() } }
-                        .disabled(submitting)
-                }
-            }
         }
     }
 
@@ -180,12 +259,22 @@ struct ScheduleReturnView: View {
         (0..<7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: earliestDay) }
     }
 
+    private func hourText(_ hour: Int) -> String {
+        let d = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) ?? Date()
+        return d.formatted(.dateTime.hour())
+    }
+
     private func windowHours(_ i: Int) -> String {
-        func h(_ hour: Int) -> String {
-            let d = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) ?? Date()
-            return d.formatted(.dateTime.hour())
-        }
-        return "\(h(windows[i].start)) – \(h(windows[i].end))"
+        "\(hourText(windows[i].start)) – \(hourText(windows[i].end))"
+    }
+
+    /// Why as soon as possible is off: before the day's first delivery hour it
+    /// opens later today, after the last one it opens tomorrow.
+    private var asapClosedText: String {
+        let hour = Calendar.current.component(.hour, from: now)
+        return hour < windows[0].start
+            ? "From \(hourText(windows[0].start))"
+            : "From \(hourText(windows[0].start)) tomorrow"
     }
 
     private static let relative: RelativeDateTimeFormatter = {
@@ -203,6 +292,23 @@ struct ScheduleReturnView: View {
         submitting = true
         error = nil
         defer { submitting = false }
+
+        if asap {
+            // Re-read the clock: the sheet may have sat open past the last hour.
+            now = Date()
+            guard asapAvailable else {
+                error = "Drivers have finished for today. Schedule a time instead."
+                asap = false
+                return
+            }
+            let start = Date()
+            if let message = await store.scheduleReturn(order: order, start: start, end: start.addingTimeInterval(Self.asapSpan)) {
+                error = message
+            } else {
+                dismiss()
+            }
+            return
+        }
 
         let calendar = Calendar.current
         let window = windows[windowIndex]

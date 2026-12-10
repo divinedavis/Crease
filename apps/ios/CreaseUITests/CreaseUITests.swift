@@ -942,6 +942,44 @@ final class CreaseUITests: XCTestCase {
         attach(app, "tiers")
     }
 
+    /// The trip bar over the booking map (owner, 2026-12-10): the door opens the
+    /// address search, the shop opens the cleaner list, and backing out of either
+    /// leaves the booking as it was.
+    func testTheTripBarChangesEitherEndOfTheTrip() throws {
+        let app = launch(signedIn: true)
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 20))
+        app.buttons["Book a pickup"].tap()
+        XCTAssertTrue(app.navigationBars["Pickup address"].waitForExistence(timeout: 10))
+        let home = app.buttons.containing(.staticText, identifier: "Home").firstMatch
+        guard home.waitForExistence(timeout: 8) else {
+            app.buttons["Cancel"].tap()
+            throw XCTSkip("no saved address seeded")
+        }
+        home.tap()
+        XCTAssertTrue(app.staticTexts["Round trip"].waitForExistence(timeout: 15))
+        for second in 1...4 {
+            _ = app.staticTexts["no-such-element"].waitForExistence(timeout: 1)
+            attach(app, "map-\(second)")
+        }
+
+        let to = app.buttons["trip-to"]
+        XCTAssertTrue(to.waitForExistence(timeout: 5))
+        XCTAssertTrue(to.label.hasPrefix("To "), to.label)
+        to.tap()
+        XCTAssertTrue(app.navigationBars["Choose a cleaner"].waitForExistence(timeout: 5))
+        app.navigationBars["Choose a cleaner"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["Round trip"].waitForExistence(timeout: 5))
+
+        let from = app.buttons["trip-from"]
+        XCTAssertTrue(from.label.hasPrefix("From "), from.label)
+        from.tap()
+        XCTAssertTrue(app.textFields["Where from?"].waitForExistence(timeout: 5))
+        attach(app, "trip-from-search")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["Round trip"].waitForExistence(timeout: 5), "back on the booking, nothing lost")
+        XCTAssertTrue(app.buttons["trip-from"].exists)
+    }
+
     /// The whole point of the booking screen: it takes money.
     ///
     /// The sheet used to be handed to SwiftUI as state and presented by
@@ -1069,6 +1107,16 @@ final class CreaseUITests: XCTestCase {
             "checkout must not re-offer the tier the booking screen already chose"
         )
         attach(app, "checkout-top")
+
+        // A swipe in from the left edge goes back to the booking, with the
+        // order still on it (owner, 2026-12-10), and Continue comes back here.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.45))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45)))
+        XCTAssertTrue(app.staticTexts["Round trip"].waitForExistence(timeout: 10),
+                      "swiping in from the left edge should return to the booking")
+        XCTAssertTrue(proceed.waitForExistence(timeout: 10), "the order is still on the booking")
+        proceed.tap()
+        XCTAssertTrue(app.staticTexts["Checkout"].waitForExistence(timeout: 10))
 
         // The time the driver is asked for is a choice, not a stamp. Every
         // booking used to be "now" whatever the customer wanted.
@@ -1344,8 +1392,9 @@ final class CreaseUITests: XCTestCase {
 
     // MARK: - Screens the coverage gate found no test opening (2026-10-03)
 
-    /// A finished order asks one thing: when to deliver. The ready card opens
-    /// the schedule sheet, and "Not now" leaves without booking anything.
+    /// A finished order asks one thing: when to deliver, as soon as possible or
+    /// in a window. The ready card opens the sheet, and "Not now" leaves
+    /// without booking anything.
     func testAReadyOrderOffersADeliveryTime() throws {
         let app = launch(signedIn: true)
         XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 20))
@@ -1360,9 +1409,17 @@ final class CreaseUITests: XCTestCase {
         let choose = app.buttons["Choose a delivery time"]
         XCTAssertTrue(choose.waitForExistence(timeout: 10), "a ready order must offer a delivery time")
         choose.tap()
-        XCTAssertTrue(app.navigationBars["Schedule delivery"].waitForExistence(timeout: 10),
-                      "the schedule sheet should open")
+        XCTAssertTrue(app.navigationBars["Delivery time"].waitForExistence(timeout: 10),
+                      "the delivery-time sheet should open")
         XCTAssertTrue(app.staticTexts["When should we bring it back?"].exists)
+        // Both ways to get it back (owner, 2026-12-10): the next driver free,
+        // or a window. Schedule shows the days and windows.
+        XCTAssertTrue(app.buttons["delivery-asap"].exists, "as soon as possible must be offered")
+        let schedule = app.buttons["delivery-schedule"]
+        XCTAssertTrue(schedule.exists, "scheduling must be offered")
+        schedule.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Morning' OR label BEGINSWITH 'Afternoon' OR label BEGINSWITH 'Evening'")).firstMatch.waitForExistence(timeout: 5),
+                      "Schedule should show the delivery windows")
         attach(app, "schedule-delivery")
         app.buttons["Not now"].tap()
         XCTAssertTrue(choose.waitForExistence(timeout: 10), "Not now returns to the order without booking")

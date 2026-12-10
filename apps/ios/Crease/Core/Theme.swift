@@ -144,9 +144,14 @@ struct JourneyTrack: View {
                             Image(systemName: "checkmark")
                                 .font(.app(size: 8).weight(.bold))
                         }
+                        // Wraps between words at large text sizes ("At /
+                        // cleaner"), never inside one: a one-word step shrinks
+                        // to fit instead (owner, 2026-12-10: "Cleanin / g").
                         Text(steps[i])
                             .font(.app(.caption2).weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)   // wraps at large text sizes
+                            .lineLimit(steps[i].contains(" ") ? 2 : 1)
+                            .minimumScaleFactor(0.6)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundStyle(i <= current ? Theme.accent : Color(.label).opacity(0.7))
                     .frame(maxWidth: .infinity, alignment: i == 0 ? .leading

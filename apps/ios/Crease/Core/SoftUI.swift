@@ -135,11 +135,23 @@ struct NumberedStepper: View {
     @ScaledMetric(relativeTo: .subheadline) private var dot: CGFloat = 32
 
     var body: some View {
-        HStack(spacing: 10) {
+        // The step's name is never cut short (owner, 2026-12-10: "Check..."
+        // beside the Back button at a large text size). The row tightens first
+        // (shorter joins, then none), and only then shrinks the name.
+        ViewThatFits(in: .horizontal) {
+            row(spacing: 10, join: 20)
+            row(spacing: 6, join: 10)
+            row(spacing: 6, join: nil)
+            row(spacing: 4, join: nil, shrinks: true)
+        }
+    }
+
+    private func row(spacing: CGFloat, join: CGFloat?, shrinks: Bool = false) -> some View {
+        HStack(spacing: spacing) {
             ForEach(labels.indices, id: \.self) { i in
                 let step = i + 1
-                if i > 0 {
-                    Capsule().fill(Theme.line).frame(width: 20, height: 2)
+                if i > 0, let join {
+                    Capsule().fill(Theme.line).frame(width: join, height: 2)
                         .accessibilityHidden(true)
                 }
                 // Drawn as SF Symbols ("1.circle.fill"), not Text in a circle:
@@ -164,6 +176,8 @@ struct NumberedStepper: View {
                         .font(.app(.body).weight(.semibold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
+                        .minimumScaleFactor(shrinks ? 0.6 : 1)
+                        .fixedSize(horizontal: !shrinks, vertical: false)
                         .layoutPriority(1)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityValue("Step \(current) of \(labels.count)")

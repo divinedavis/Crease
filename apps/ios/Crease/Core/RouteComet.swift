@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The booking map's route animation, "Comet" (owner's pick of three, 2026-12-02, after
 /// Uber's: "the line highlights and it seems more fluid"): the route stays a solid accent
-/// line, and a short glowing streak runs along it from the door to the shop, over and over.
+/// line, and a short glowing streak runs along it from the door to the shop, over and over,
+/// with a car (RouteCar) at its head (owner, 2026-12-10).
 ///
 /// Drawn by SwiftUI over the map, in screen points the map converts for it (the map follows
 /// pans and zooms continuously), so each frame is one trim of one path. The line it replaces
@@ -23,6 +24,13 @@ struct RouteComet: View {
                         .blur(radius: 5)
                     streak
                         .stroke(.white, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    if let car = Self.car(at: context.date.timeIntervalSince(start)),
+                       let place = RouteCar.place(along: points, at: car.fraction) {
+                        RouteCar()
+                            .rotationEffect(place.heading + .degrees(90))
+                            .position(place.point)
+                            .opacity(car.opacity)
+                    }
                 }
             }
         }
@@ -45,6 +53,17 @@ struct RouteComet: View {
         guard p < crossing else { return (1, 1) }
         let head = easeInOut(p / crossing) * (1 + length)
         return (max(0, head - length), min(1, head))
+    }
+
+    /// The car (RouteCar) rides at the streak's head: it fades in leaving the door, stops
+    /// at the shop, and fades there while the streak's tail runs in behind it.
+    static func car(at t: Double) -> (fraction: Double, opacity: Double)? {
+        let (from, to) = window(at: t)
+        guard to > from else { return nil }
+        let head = from > 0 ? from + length : to
+        let arriving = max(0, head - 1) / length
+        let leaving = min(1, head / 0.04)
+        return (min(head, 1), max(0, min(leaving, 1 - arriving)))
     }
 
     static func easeInOut(_ x: Double) -> Double {

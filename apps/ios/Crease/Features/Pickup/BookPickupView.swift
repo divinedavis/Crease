@@ -36,9 +36,6 @@ struct BookPickupView: View {
     /// (owner, 2026-11-22: "I should be able to swipe back to previous
     /// screen"). Nil means there is no earlier step, and Back leaves.
     private let onBack: (() -> Void)?
-    /// How far the left-edge swipe has dragged the screen, so it follows the
-    /// thumb the way a navigation pop does.
-    @State private var backDrag: CGFloat = 0
 
     init(pickup: ResolvedAddress, accessNotes: String, usual: UsualOrder? = nil, intent: BookingIntent = BookingIntent(), onBack: (() -> Void)? = nil) {
         self.onBack = onBack
@@ -90,6 +87,18 @@ struct BookPickupView: View {
     /// booked at midnight asked for a driver at midnight.
     @State private var scheduledPickup: Date?
     @State private var choosingCleaner = false
+    /// Changing the door from the trip bar: the address search, then the pin.
+    @State private var editingPickup: PickupEdit?
+    enum PickupEdit: Identifiable {
+        case search
+        case pin(ResolvedAddress)
+        var id: String {
+            switch self {
+            case .search: "search"
+            case .pin: "pin"
+            }
+        }
+    }
     /// Set when the server priced this route above the published fee. Nothing
     /// has been charged at that point — it is a question, and the answer either
     /// pays the real price or leaves the draft alone.
@@ -202,9 +211,42 @@ struct BookPickupView: View {
                 .offset(y: sheetShown || reduceMotion ? 0 : 520)
                 .onAppear { withAnimation(Motion.settle.delay(0.15)) { sheetShown = true } }
         }
-        .offset(x: backDrag)
-        .overlay(alignment: .leading) { backSwipeEdge }
+        .edgeSwipeBack(enabled: !submitting) { goBack() }
         .task(id: RouteKey(pickup: PinPoint(pickup.coordinate), shop: cleaner?.id)) { await drawRoute() }
+        .fullScreenCover(item: $editingPickup) { step in
+            switch step {
+            case .search:
+                AddressEntryView(
+                    onPicked: { resolved in
+                        // The search closes itself; the pin follows it, as it
+                        // does at the start of a booking (MainTabView).
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            editingPickup = .pin(resolved)
+                        }
+                    },
+                    onPickedSaved: { saved in
+                        guard saved.knownCoordinate == nil else {
+                            movePickup(to: saved.asResolved, notes: saved.accessNotes ?? "")
+                            return
+                        }
+                        Task {
+                            let located = await MainTabView.geocoded(saved)
+                            try? await Task.sleep(for: .milliseconds(350))
+                            editingPickup = .pin(located)
+                        }
+                    }
+                )
+                .environmentObject(store)
+                .presentationBackground(.clear)
+            case let .pin(resolved):
+                PinConfirmView(address: resolved) { confirmed, notes in
+                    PinMemory.remember(resolved, at: confirmed.coordinate)
+                    PinMemory.remember(confirmed, at: confirmed.coordinate)
+                    movePickup(to: confirmed, notes: notes)
+                    editingPickup = nil
+                }
+            }
+        }
         .sheet(isPresented: $choosingCleaner) {
             CleanerPickerView(
                 cleaners: store.cleaners,
@@ -249,6 +291,8 @@ struct BookPickupView: View {
                 Task { await book() }
             }
             .environmentObject(store)
+            // The booking shows through while checkout is swiped away.
+            .presentationBackground(.clear)
         }
         .confirmationDialog(
             "\(cleaner?.name ?? "This shop") doesn't offer \(serviceKind.label.lowercased()) yet",
@@ -418,7 +462,8 @@ struct BookPickupView: View {
         pickupOnScreen = proxy.convert(pickup.coordinate, to: .local)
     }
 
-    /// Over the map: the Comet streak (not under Reduce Motion), the two ends
+    /// Over the map: the Comet streak and its car (the car parked partway along
+    /// under Reduce Motion, with no streak), the two ends
     /// again so the streak never covers them, and the door's caption on top.
     /// "Driver", not a bare duration: the only time this screen can honestly
     /// quote is the courier's arrival, never the whole cycle
@@ -429,6 +474,12 @@ struct BookPickupView: View {
                 RouteComet(points: routeOnScreen, start: cometStart)
                 RouteEndpoint.dot(square: false).position(routeOnScreen[0])
                 RouteEndpoint.dot(square: true).position(routeOnScreen[routeOnScreen.count - 1])
+            } else if reduceMotion, cleanerCoordinate != nil,
+                      let place = RouteCar.place(along: routeOnScreen, at: 0.4) {
+                // Under Reduce Motion the car stands still, partway along the route.
+                RouteCar()
+                    .rotationEffect(place.heading + .degrees(90))
+                    .position(place.point)
             }
             if let at = pickupOnScreen, let minutes = selected.pickupEtaMinutes {
                 RouteEndpoint.caption("Driver \(minutes) min")
@@ -459,7 +510,8 @@ struct BookPickupView: View {
         request.transportType = .automobile
         let found = try? await MKDirections(request: request).calculate().routes.first?.polyline.coordinates
         guard !Task.isCancelled else { return }
-        route = found ?? [pickup.coordinate, shop]
+        // Corners rounded (RouteSmoothing), not the street grid's sharp elbows.
+        route = found.map(RouteSmoothing.smoothed) ?? [pickup.coordinate, shop]
         // The road can bow well outside the two endpoints; frame what is
         // about to be drawn.
         frameRoute()
@@ -508,40 +560,17 @@ struct BookPickupView: View {
         }
     }
 
+    /// A new door for this booking. Its own instructions come with it: the old
+    /// address's ("buzz 4B") would send the courier to the wrong bell. The shop
+    /// and the items stay; the route redraws from the new door.
+    private func movePickup(to resolved: ResolvedAddress, notes: String) {
+        pickup = resolved
+        dropoffNotes = notes
+    }
+
     private func goBack() {
         guard !submitting else { return }
         if let onBack { onBack() } else { dismiss() }
-    }
-
-    /// The system's swipe-back only exists inside a NavigationStack, and this
-    /// screen is a full-screen cover over the map, so the gesture is drawn
-    /// here: a thin strip on the left edge (so the map keeps its own pans)
-    /// that drags the screen with the thumb and goes back past a third of the
-    /// way or on a quick flick. Off while a booking is being charged, same
-    /// as the Back button.
-    private var backSwipeEdge: some View {
-        Color.clear
-            .frame(width: 24)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 12, coordinateSpace: .global)
-                    .onChanged { value in
-                        guard !submitting else { return }
-                        backDrag = max(0, value.translation.width)
-                    }
-                    .onEnded { value in
-                        let width = UIScreen.main.bounds.width
-                        let flung = value.predictedEndTranslation.width > width * 0.5
-                        if !submitting && (value.translation.width > width * 0.33 || flung) {
-                            withAnimation(.easeOut(duration: 0.18)) { backDrag = width }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { goBack() }
-                        } else {
-                            withAnimation(Motion.settle) { backDrag = 0 }
-                        }
-                    }
-            )
-            .accessibilityHidden(true)
     }
 
     private var header: some View {
@@ -562,14 +591,37 @@ struct BookPickupView: View {
             .disabled(submitting)
             .accessibilityLabel("Back")
 
+            // Each end of the trip is its own button (owner, 2026-12-10: "If
+            // someone touches the address bar on top they should be able to
+            // edit the to or from location"): the door reopens the address
+            // search and pin, the shop opens the cleaner list. Both change the
+            // booking in place, so the items already chosen stay chosen.
             HStack(spacing: 6) {
-                Text(pickup.line1).lineLimit(1)
+                Button { editingPickup = .search } label: {
+                    Text(pickup.line1).lineLimit(1)
+                        .frame(minHeight: 44)
+                        .padding(.leading, 16)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("From \(pickup.line1)")
+                .accessibilityHint("Changes the pickup address")
+                .accessibilityIdentifier("trip-from")
                 Image(systemName: "arrow.right").font(.app(.caption2))
-                Text(cleaner?.name ?? "Nearest cleaner").lineLimit(1)
+                    .accessibilityHidden(true)
+                Button { choosingCleaner = true } label: {
+                    Text(cleaner?.name ?? "Nearest cleaner").lineLimit(1)
+                        .frame(minHeight: 44)
+                        .padding(.trailing, 16)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("To \(cleaner?.name ?? "the nearest cleaner")")
+                .accessibilityHint("Changes the cleaner")
+                .accessibilityIdentifier("trip-to")
             }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.ink)
+            .disabled(submitting)
             .font(.app(.subheadline).weight(.semibold))
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
             .background(Theme.raised, in: Capsule())
             .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
 
