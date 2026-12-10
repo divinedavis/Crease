@@ -458,10 +458,9 @@ final class CreaseUITests: XCTestCase {
         }
         finished.tap()
 
-        XCTAssertTrue(app.otherElements["order-ticket"].waitForExistence(timeout: 10),
-                      "a finished order should open as the ticket")
         let flip = app.buttons["order-ticket-flip"]
-        XCTAssertTrue(flip.waitForExistence(timeout: 5))
+        XCTAssertTrue(flip.waitForExistence(timeout: 10), "a finished order should open as the ticket")
+        XCTAssertFalse(app.staticTexts["Receipt"].exists, "the receipt starts face down")
         XCTAssertEqual(flip.label, "View receipt")
         attach(app, "ticket-front")
 

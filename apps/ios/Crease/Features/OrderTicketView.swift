@@ -27,19 +27,19 @@ struct OrderTicketView: View {
 
     private var ticket: some View {
         EqualHeightStack {
+            // Only the face that is up is in the accessibility tree, so
+            // VoiceOver never reads the receipt through the order or back.
             front
-                .modifier(TicketFlip(angle: flipped ? 180 : 0, isBack: false, flat: reduceMotion))
                 .accessibilityHidden(flipped)
+                .modifier(TicketFlip(angle: flipped ? 180 : 0, isBack: false, flat: reduceMotion))
             back
-                .modifier(TicketFlip(angle: flipped ? 180 : 0, isBack: true, flat: reduceMotion))
                 .accessibilityHidden(!flipped)
+                .modifier(TicketFlip(angle: flipped ? 180 : 0, isBack: true, flat: reduceMotion))
         }
         .padding(.top, TicketShape.notch)
         .overlay(alignment: .top) { badge }
         .contentShape(Rectangle())
         .onTapGesture { flip() }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("order-ticket")
     }
 
     private var badge: some View {
