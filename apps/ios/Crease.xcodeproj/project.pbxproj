@@ -90,6 +90,7 @@
 		AD8DF9D9B8AC121FA1F1D0EE /* OrdersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0EAE8D5AB3D0426370E058 /* OrdersView.swift */; };
 		ADB3B9921399ECCF6C895613 /* StripePaymentSheet in Frameworks */ = {isa = PBXBuildFile; productRef = 255D110BBBD201B5E80C7E7F /* StripePaymentSheet */; };
 		ADE0CACEF48F2D5DE749C189 /* OnDeviceLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D977A2EA8C6AB701E09E2689 /* OnDeviceLanguage.swift */; };
+		B0C792674F46EF640E53A639 /* ScheduleReturnTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C971C576BC26EFB1745255FE /* ScheduleReturnTests.swift */; };
 		B13373F385AACF5983F5A13F /* AppIntentsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFA9D1765F571F492989EE36 /* AppIntentsUITests.swift */; };
 		B171A01434B92EA03422CA91 /* PlusJakartaSans-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3A563ABCE43F11DA48EA6E73 /* PlusJakartaSans-ExtraBold.ttf */; };
 		B30518C31E3EA3F7473BB6EA /* AddressRankingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30AF20045A280A1ED76A1B7D /* AddressRankingTests.swift */; };
@@ -269,6 +270,7 @@
 		C25F8F0FCBDDBE2CEF736AD9 /* Perf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Perf.swift; sourceTree = "<group>"; };
 		C57D978D1F2305CEEC98E55E /* BookPickupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookPickupView.swift; sourceTree = "<group>"; };
 		C70F19541F2E18076F5FA80D /* Checkout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Checkout.swift; sourceTree = "<group>"; };
+		C971C576BC26EFB1745255FE /* ScheduleReturnTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleReturnTests.swift; sourceTree = "<group>"; };
 		CC7A8FDD347AF1823F8CCFA9 /* Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Session.swift; sourceTree = "<group>"; };
 		CF6168E4A19BF37752AA8944 /* CreaseUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreaseUITests.swift; sourceTree = "<group>"; };
 		D34C44ABC9AAE8B04966600A /* OrderEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderEntity.swift; sourceTree = "<group>"; };
@@ -294,7 +296,7 @@
 		FB1FD7AD1E8FEE39E43FBC96 /* OrderLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderLiveActivityWidget.swift; sourceTree = "<group>"; };
 		FE5D89EA307BE86DBAC83FC5 /* RouteComet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteComet.swift; sourceTree = "<group>"; };
 		FE9754ABB76DF4702653DFCE /* CleanerPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerPickerView.swift; sourceTree = "<group>"; };
-		"TEMP_047389EC-333C-466E-921A-700C82C8FCE7" /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
+		"TEMP_FA05B5D2-2F62-4443-ADC8-CCAF7ECBEABA" /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -530,6 +532,7 @@
 				0DB2101222137FD4B1077E81 /* RouteFramingTests.swift */,
 				1F4BF4DF619FE9D9778952DE /* RouteSmoothingTests.swift */,
 				39485667720C59ACADF1C34E /* SavedPointTests.swift */,
+				C971C576BC26EFB1745255FE /* ScheduleReturnTests.swift */,
 				86239AD6FF5BEBAED52E09D3 /* SearchFlightTests.swift */,
 				2F93E7338650C6F0E353CA36 /* ServicePricingTests.swift */,
 				94CCCF60E110ACED75AAD19D /* ServiceTierCopyTests.swift */,
@@ -541,10 +544,10 @@
 			path = CreaseTests;
 			sourceTree = "<group>";
 		};
-		"TEMP_77532DFF-0FCA-485E-B92B-246358CCDE43" /* ios */ = {
+		"TEMP_E49D5E09-AC4E-49CA-B063-AA12784D7C33" /* ios */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_047389EC-333C-466E-921A-700C82C8FCE7" /* Secrets.xcconfig */,
+				"TEMP_FA05B5D2-2F62-4443-ADC8-CCAF7ECBEABA" /* Secrets.xcconfig */,
 			);
 			path = ios;
 			sourceTree = "<group>";
@@ -857,6 +860,7 @@
 				E6F58641A8F5B42FDA3F28E9 /* RouteFramingTests.swift in Sources */,
 				564524061B3CDA956724B2BC /* RouteSmoothingTests.swift in Sources */,
 				4BC1C05DEFF2C71AD9B8CAD0 /* SavedPointTests.swift in Sources */,
+				B0C792674F46EF640E53A639 /* ScheduleReturnTests.swift in Sources */,
 				7415639844C475F599C75345 /* SearchFlightTests.swift in Sources */,
 				2F3FD22A0A96B510AA7CBE53 /* ServicePricingTests.swift in Sources */,
 				BC082688B18A5B6C664D20AA /* ServiceTierCopyTests.swift in Sources */,
@@ -927,7 +931,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 75;
+				CURRENT_PROJECT_VERSION = 76;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -961,7 +965,7 @@
 		};
 		2859B3B9433124CC0F7950A9 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_047389EC-333C-466E-921A-700C82C8FCE7" /* Secrets.xcconfig */;
+			baseConfigurationReference = "TEMP_FA05B5D2-2F62-4443-ADC8-CCAF7ECBEABA" /* Secrets.xcconfig */;
 			buildSettings = {
 				APS_ENVIRONMENT = production;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -1033,7 +1037,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 75;
+				CURRENT_PROJECT_VERSION = 76;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1173,7 +1177,7 @@
 		};
 		E0B41F7DB392C54D821103B7 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_047389EC-333C-466E-921A-700C82C8FCE7" /* Secrets.xcconfig */;
+			baseConfigurationReference = "TEMP_FA05B5D2-2F62-4443-ADC8-CCAF7ECBEABA" /* Secrets.xcconfig */;
 			buildSettings = {
 				APS_ENVIRONMENT = development;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
