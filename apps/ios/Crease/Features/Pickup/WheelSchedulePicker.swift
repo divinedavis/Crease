@@ -92,7 +92,8 @@ struct ScheduleSlots {
 /// and the others fade back while a curved wheel of its values rolls up at the
 /// bottom of the sheet, where the thumb is; spin it and the field changes as it
 /// turns; tap a value, the field, or anywhere else and the wheel goes away. No
-/// typing, one thing at a time.
+/// typing, one thing at a time. All of it, Set included, sits at the bottom of
+/// the sheet; only Cancel stays up top.
 ///
 /// Bounded at both ends: sooner than an hour is what Now already does, and a
 /// week out is further than any courier quote survives.
@@ -115,9 +116,23 @@ struct SchedulePickupView: View {
 
     var body: some View {
         NavigationStack {
+            // Everything sits at the bottom, in reach of the thumb: the
+            // fields, the wheel and Set (owner, 2026-12-14: "Move all
+            // functionality to the bottom instead of the top"). The empty
+            // space goes above them.
             VStack(alignment: .leading, spacing: 0) {
-                Eyebrow("Pickup at")
-                    .padding(.bottom, 6)
+                Spacer(minLength: 0)
+
+                HStack(alignment: .firstTextBaseline) {
+                    Eyebrow("Pickup at")
+                    Spacer()
+                    Text("Tap to change")
+                        .font(.app(.caption))
+                        .foregroundStyle(Theme.muted)
+                        .opacity(editing == nil ? 1 : 0)
+                        .accessibilityHidden(true)
+                }
+                .padding(.bottom, 6)
 
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Field.allCases, id: \.self) { field in
@@ -133,22 +148,33 @@ struct SchedulePickupView: View {
                     .animation(.easeOut(duration: 0.2), value: draft)
                     .accessibilityIdentifier("schedule-caption")
 
-                Spacer(minLength: 24)
-
-                // The wheel rolls up from the bottom, under the thumb, rather
-                // than beside the field (owner, 2026-12-14: "Instead of at the
-                // top put the time picker at the bottom").
+                // The wheel rolls up under the fields rather than beside them
+                // (owner, 2026-12-14: "put the time picker at the bottom"). It
+                // takes no room while closed, so the fields sit down by Set and
+                // rise to make way when one opens.
                 wheelTray
-                    .padding(.bottom, 20)
 
                 Text("We'll send a courier to arrive within twenty minutes of this time.")
                     .font(.app(.footnote))
                     .foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 20)
+                    .padding(.bottom, 16)
+
+                Button {
+                    close()
+                    chosen = draft
+                    dismiss()
+                } label: {
+                    Text("Set time")
+                }
+                .buttonStyle(InkButtonStyle())
+                .accessibilityIdentifier("schedule-set")
             }
             .padding(.horizontal, 24)
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.top, 16)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .contentShape(Rectangle())
             // Anywhere else puts the wheel away.
             .onTapGesture { close() }
@@ -157,13 +183,6 @@ struct SchedulePickupView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Set") {
-                        chosen = draft
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
                 }
             }
             .onAppear { parts = slots.parts(of: slots.clamped(chosen ?? earliest)) }
@@ -255,28 +274,20 @@ struct SchedulePickupView: View {
 
     // MARK: Wheel
 
-    /// The bottom of the sheet: the open field's wheel, or a hint where it will be.
+    /// The open field's wheel, between the fields and Set; nothing when none is open.
     @ViewBuilder private var wheelTray: some View {
-        let height = Self.wheelRowHeight * ScheduleWheel.rows
-        ZStack {
-            if let field = editing {
-                ScheduleWheel(
-                    labels: labels(field),
-                    selection: Binding(get: { index(field) }, set: { set(field, to: $0) }),
-                    rowHeight: Self.wheelRowHeight
-                ) { close() }
-                .id(field)
-                .transition(.opacity.combined(with: .offset(y: 32)))
-            } else {
-                Text("Tap a field to change it")
-                    .font(.app(.caption))
-                    .foregroundStyle(Theme.muted)
-                    .transition(.opacity)
-                    .accessibilityHidden(true)
-            }
+        if let field = editing {
+            ScheduleWheel(
+                labels: labels(field),
+                selection: Binding(get: { index(field) }, set: { set(field, to: $0) }),
+                rowHeight: Self.wheelRowHeight
+            ) { close() }
+            .id(field)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.wheelRowHeight * ScheduleWheel.rows)
+            .padding(.top, 12)
+            .transition(.opacity.combined(with: .offset(y: 32)))
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
     }
 
     private func labels(_ field: Field) -> [String] {

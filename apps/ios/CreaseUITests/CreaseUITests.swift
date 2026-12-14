@@ -1658,7 +1658,10 @@ final class CreaseUITests: XCTestCase {
         sleep(1)   // let it settle for the picture
         attach(app, "later-time-wheel")
         time.tap()
-        app.buttons["Set"].tap()
+        // Set lives at the bottom with everything else, under the fields.
+        let set = app.buttons["schedule-set"]
+        XCTAssertGreaterThan(set.frame.minY, time.frame.maxY, "Set sits at the bottom, below the fields")
+        set.tap()
         XCTAssertTrue(app.navigationBars["Pickup address"].waitForExistence(timeout: 10))
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Book a pickup"].waitForExistence(timeout: 10))
