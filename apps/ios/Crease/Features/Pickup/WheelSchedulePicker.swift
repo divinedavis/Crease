@@ -89,9 +89,10 @@ struct ScheduleSlots {
 /// have exactly this when picking a day and time?").
 ///
 /// The day, the time and AM/PM stand in large type, one under another. Tap one
-/// and the others fade back while a curved wheel of its values rolls out beside
-/// it; spin it and the field changes as it turns; tap a value, the field, or
-/// anywhere else and the wheel goes away. No typing, one thing at a time.
+/// and the others fade back while a curved wheel of its values rolls up at the
+/// bottom of the sheet, where the thumb is; spin it and the field changes as it
+/// turns; tap a value, the field, or anywhere else and the wheel goes away. No
+/// typing, one thing at a time.
 ///
 /// Bounded at both ends: sooner than an hour is what Now already does, and a
 /// week out is further than any courier quote survives.
@@ -106,12 +107,11 @@ struct SchedulePickupView: View {
 
     @State private var parts = ScheduleSlots.Parts(day: 0, time: 0, period: 0)
     @State private var editing: Field?
-    @State private var fieldFrames: [Field: CGRect] = [:]
 
     private var slots: ScheduleSlots { ScheduleSlots(earliest: earliest) }
     private var draft: Date { slots.clamped(slots.date(parts)) }
 
-    static let wheelWidth: CGFloat = 150
+    static let wheelRowHeight: CGFloat = 56
 
     var body: some View {
         NavigationStack {
@@ -119,18 +119,11 @@ struct SchedulePickupView: View {
                 Eyebrow("Pickup at")
                     .padding(.bottom, 6)
 
-                HStack(alignment: .top, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Field.allCases, id: \.self) { field in
-                            fieldButton(field)
-                        }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Field.allCases, id: \.self) { field in
+                        fieldButton(field)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    // The wheel's lane, kept clear so a long day never runs under it.
-                    Color.clear.frame(width: Self.wheelWidth, height: 1)
                 }
-                .coordinateSpace(name: "fields")
-                .overlay(alignment: .topTrailing) { wheelOverlay }
 
                 Text(slots.caption(for: draft))
                     .font(.app(.subheadline))
@@ -141,6 +134,12 @@ struct SchedulePickupView: View {
                     .accessibilityIdentifier("schedule-caption")
 
                 Spacer(minLength: 24)
+
+                // The wheel rolls up from the bottom, under the thumb, rather
+                // than beside the field (owner, 2026-12-14: "Instead of at the
+                // top put the time picker at the bottom").
+                wheelTray
+                    .padding(.bottom, 20)
 
                 Text("We'll send a courier to arrive within twenty minutes of this time.")
                     .font(.app(.footnote))
@@ -207,7 +206,6 @@ struct SchedulePickupView: View {
         .buttonStyle(.plain)
         // The fields not being changed step back, as in the recording.
         .opacity(editing == nil || editing == field ? 1 : 0.22)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("fields")) } action: { fieldFrames[field] = $0 }
         .accessibilityLabel(name(field))
         .accessibilityValue(value(field))
         .accessibilityHint("Swipe up or down to change.")
@@ -257,27 +255,28 @@ struct SchedulePickupView: View {
 
     // MARK: Wheel
 
-    @ViewBuilder private var wheelOverlay: some View {
-        if let field = editing, let frame = fieldFrames[field] {
-            ScheduleWheel(
-                labels: labels(field),
-                selection: Binding(get: { index(field) }, set: { set(field, to: $0) }),
-                rowHeight: max(frame.height, 44)
-            ) { close() }
-            .id(field)
-            .frame(width: Self.wheelWidth, height: max(frame.height, 44) * ScheduleWheel.rows)
-            // Its middle row level with the field it changes.
-            .offset(y: frame.midY - max(frame.height, 44) * ScheduleWheel.rows / 2)
-            .transition(.opacity.combined(with: .offset(x: 24)))
-        } else if !fieldFrames.isEmpty, let time = fieldFrames[.time] {
-            Text("Tap a field to edit")
-                .font(.app(.caption))
-                .foregroundStyle(Theme.muted)
-                .frame(width: Self.wheelWidth, alignment: .trailing)
-                .offset(y: time.midY - 8)
-                .transition(.opacity)
-                .accessibilityHidden(true)
+    /// The bottom of the sheet: the open field's wheel, or a hint where it will be.
+    @ViewBuilder private var wheelTray: some View {
+        let height = Self.wheelRowHeight * ScheduleWheel.rows
+        ZStack {
+            if let field = editing {
+                ScheduleWheel(
+                    labels: labels(field),
+                    selection: Binding(get: { index(field) }, set: { set(field, to: $0) }),
+                    rowHeight: Self.wheelRowHeight
+                ) { close() }
+                .id(field)
+                .transition(.opacity.combined(with: .offset(y: 32)))
+            } else {
+                Text("Tap a field to change it")
+                    .font(.app(.caption))
+                    .foregroundStyle(Theme.muted)
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
+            }
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
     }
 
     private func labels(_ field: Field) -> [String] {
@@ -315,8 +314,7 @@ struct ScheduleWheel: View {
                             .foregroundStyle(i == selection ? Theme.ink : Theme.muted)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
-                            .padding(.leading, 12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, alignment: .center)
                             .frame(height: rowHeight)
                             .contentShape(Rectangle())
                             .onTapGesture {
@@ -336,8 +334,7 @@ struct ScheduleWheel: View {
                                         anchor: .center,
                                         perspective: 0.5
                                     )
-                                    .scaleEffect(1 - min(abs(d), 3) * 0.07, anchor: .leading)
-                                    .offset(x: tilt ? min(abs(d), 3) * 4 : 0)
+                                    .scaleEffect(1 - min(abs(d), 3) * 0.07, anchor: .center)
                                     .opacity(1 - min(abs(d), 3) * 0.3)
                             }
                             .id(i)

@@ -1140,9 +1140,10 @@ final class CreaseUITests: XCTestCase {
             app.navigationBars["Pickup time"].waitForExistence(timeout: 5),
             "the schedule card must open a slot picker"
         )
-        // Day, time and AM/PM in large type; tapping one rolls out a wheel of
-        // its values beside it, and picking one puts the wheel away (owner,
-        // 2026-12-14, after a date-of-birth picker in a screen recording).
+        // Day, time and AM/PM in large type; tapping one rolls a wheel of its
+        // values up at the bottom of the sheet, and picking one puts the wheel
+        // away (owner, 2026-12-14, after a date-of-birth picker in a screen
+        // recording; then "put the time picker at the bottom").
         for field in ["schedule-day", "schedule-time", "schedule-period"] {
             XCTAssertTrue(app.buttons[field].exists, "\(field) should be on the picker")
         }
@@ -1151,6 +1152,7 @@ final class CreaseUITests: XCTestCase {
         period.tap()
         let wheelRow = app.descendants(matching: .any)[other].firstMatch
         XCTAssertTrue(wheelRow.waitForExistence(timeout: 5), "tapping AM/PM should roll out its wheel")
+        XCTAssertGreaterThan(wheelRow.frame.minY, period.frame.maxY, "the wheel rolls up below the fields, not beside them")
         attach(app, "schedule-wheel")
         wheelRow.tap()
         XCTAssertTrue(wheelRow.waitForNonExistence(timeout: 5), "picking a value should put the wheel away")
@@ -1651,6 +1653,8 @@ final class CreaseUITests: XCTestCase {
         let halfHours = app.buttons.matching(NSPredicate(format: "label MATCHES '^[0-9]{1,2}:[0-9]{2}$'"))
         XCTAssertTrue(halfHours.firstMatch.waitForExistence(timeout: 5), "the time wheel should roll out")
         XCTAssertGreaterThanOrEqual(halfHours.count, 3, "the wheel shows the half hours either side")
+        XCTAssertGreaterThan(halfHours.firstMatch.frame.minY, app.buttons["schedule-period"].frame.maxY,
+                             "the time wheel sits at the bottom, under the fields")
         sleep(1)   // let it settle for the picture
         attach(app, "later-time-wheel")
         time.tap()
