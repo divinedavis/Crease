@@ -79,7 +79,7 @@ struct OrdersView: View {
                 }
             }) {
                 SchedulePickupView(title: "Pickup time", earliest: Date().addingTimeInterval(3600), chosen: $laterTime)
-                    .presentationDetents([.height(260)])
+                    .presentationDetents([.large])
             }
             .sheet(isPresented: $showingArea) {
                 ServiceAreaSheet()

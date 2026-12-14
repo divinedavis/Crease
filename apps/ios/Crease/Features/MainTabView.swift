@@ -108,7 +108,14 @@ struct MainTabView: View {
                 // as the bar opening, not as a new screen arriving.
                 .presentationBackground(.clear)
             case let .pin(resolved, intent):
-                PinConfirmView(address: resolved) { confirmed, notes in
+                PinConfirmView(address: resolved, onBack: {
+                    // One step back, to the search, re-presented the way
+                    // the forward steps are.
+                    flow = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        flow = .address(intent)
+                    }
+                }) { confirmed, notes in
                     // Remembered under the street that was searched for and
                     // the one under the pin, which can differ by a door.
                     PinMemory.remember(resolved, at: confirmed.coordinate)
@@ -130,6 +137,9 @@ struct MainTabView: View {
                     }
                     flow = nil
                 }
+                // See-through while an edge swipe slides it away, so the
+                // screen underneath shows rather than a black gap.
+                .presentationBackground(.clear)
             case let .book(resolved, notes, intent):
                 // Back (button or edge swipe) returns to the address step,
                 // re-presented the same way the forward steps are.

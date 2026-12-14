@@ -28,10 +28,15 @@ struct AddressEntryView: View {
     /// rise: the field must be exactly where the bar landed.
     @State private var afterFlight = SearchFlight.shared.landedRecently
 
-    /// Three rows, counting the pinned home address (owner, 2026-11-22:
-    /// "Only have 3 suggestions"). The right answer is nearly always in the
-    /// first few, and a wall of near-identical streets is harder to scan.
-    static let rowLimit = 3
+    /// Four rows, counting the pinned home address. The owner first asked for
+    /// three (2026-11-22: "Only have 3 suggestions"), then saw a row's worth of
+    /// empty space above the keyboard (2026-12-14: "We need to fit one more
+    /// suggestion here"). Rows sit tight (`rowInsets`) so the fourth clears
+    /// the keyboard. Still few enough to scan: a wall of near-identical
+    /// streets is harder to read than a short list.
+    static let rowLimit = 4
+    /// Tighter than a plain list's default, so four rows fit above the keyboard.
+    static let rowInsets = EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20)
     private var suggestionLimit: Int { max(0, Self.rowLimit - (home == nil ? 0 : 1)) }
 
     private var home: Address? {
@@ -64,6 +69,7 @@ struct AddressEntryView: View {
                         }
                         .buttonStyle(.plain)
                         .listRowBackground(Color.clear)
+                        .listRowInsets(Self.rowInsets)
                     }
 
                     ForEach(search.results.prefix(suggestionLimit), id: \.self) { result in
@@ -73,6 +79,7 @@ struct AddressEntryView: View {
                             suggestionRow(result)
                         }
                         .buttonStyle(.plain)
+                        .listRowInsets(Self.rowInsets)
                         .accessibilityIdentifier("address-suggestion")
                     }
 
@@ -211,7 +218,7 @@ struct AddressEntryView: View {
                     .foregroundStyle(Theme.muted)
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

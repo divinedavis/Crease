@@ -40,7 +40,7 @@ struct AddressRankingTests {
         #expect(ranked(input) == ["Queens, NY, United States", "Hoboken, NJ, United States"])
     }
 
-    @Test func threeRowsCountTheHomeAddress() {
-        #expect(AddressEntryView.rowLimit == 3)
+    @Test func fourRowsCountTheHomeAddress() {
+        #expect(AddressEntryView.rowLimit == 4)
     }
 }

@@ -41,7 +41,7 @@ struct DispatchAPI {
 
     @discardableResult
     func post<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {
-        try await send(path, body: Data("{}".utf8), as: type)
+        try await send(path, method: "POST", body: Data("{}".utf8), as: type)
     }
 
     /// POST with a body.
@@ -51,7 +51,13 @@ struct DispatchAPI {
     /// which arrives as a nonsense timestamp rather than as an error.
     @discardableResult
     func post<T: Decodable>(_ path: String, body: some Encodable, as type: T.Type) async throws -> T {
-        return try await send(path, body: try Self.encoder.encode(body), as: type)
+        return try await send(path, method: "POST", body: try Self.encoder.encode(body), as: type)
+    }
+
+    /// GET, for the service's few read-only answers (the typical courier wait
+    /// near a door).
+    func get<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {
+        try await send(path, method: "GET", body: nil, as: type)
     }
 
     /// Shared coders rather than one per request.
@@ -62,15 +68,17 @@ struct DispatchAPI {
         return e
     }()
 
-    private func send<T: Decodable>(_ path: String, body: Data, as type: T.Type) async throws -> T {
+    private func send<T: Decodable>(_ path: String, method: String, body: Data?, as type: T.Type) async throws -> T {
         guard isConfigured, let url = URL(string: baseURL + path) else {
             throw Failure(message: "The app is not configured to reach Crease.")
         }
         var request = URLRequest(url: url)
-        request.httpMethod = "POST"
+        request.httpMethod = method
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "authorization")
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.httpBody = body
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "content-type")
+            request.httpBody = body
+        }
 
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

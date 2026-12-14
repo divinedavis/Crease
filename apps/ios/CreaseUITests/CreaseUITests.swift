@@ -364,9 +364,17 @@ final class CreaseUITests: XCTestCase {
         field.tap()
         field.typeText("251 Dek")
         sleep(3)   // MapKit's suggestions arrive asynchronously
-        XCTAssertLessThanOrEqual(app.buttons.matching(identifier: "address-suggestion").count, 2,
-                                 "three rows in all, and the pinned home address is one of them")
-        attach(app, "address-three-rows")
+        let suggestions = app.buttons.matching(identifier: "address-suggestion")
+        XCTAssertLessThanOrEqual(suggestions.count, 3,
+                                 "four rows in all, and the pinned home address is one of them")
+        // The last row clears the keyboard (owner, 2026-12-14: "We need to fit
+        // one more suggestion here"), so all four can be tapped without scrolling.
+        if suggestions.count == 3, app.keyboards.firstMatch.exists {
+            XCTAssertLessThanOrEqual(suggestions.element(boundBy: 2).frame.maxY,
+                                     app.keyboards.firstMatch.frame.minY,
+                                     "the fourth row should sit above the keyboard")
+        }
+        attach(app, "address-four-rows")
         home.tap()
 
         let change = app.buttons.containing(.staticText, identifier: "Change").firstMatch
@@ -1121,8 +1129,8 @@ final class CreaseUITests: XCTestCase {
         // The time the driver is asked for is a choice, not a stamp. Every
         // booking used to be "now" whatever the customer wanted.
         XCTAssertTrue(
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Standard'")).firstMatch.exists,
-            "checkout must offer the next available driver"
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Now' AND label CONTAINS 'min wait'")).firstMatch.exists,
+            "checkout must offer the next available driver, with the wait near this door"
         )
         let schedule = app.buttons
             .matching(NSPredicate(format: "label BEGINSWITH 'Schedule'")).firstMatch
@@ -1132,6 +1140,22 @@ final class CreaseUITests: XCTestCase {
             app.navigationBars["Pickup time"].waitForExistence(timeout: 5),
             "the schedule card must open a slot picker"
         )
+        // Day, time and AM/PM in large type; tapping one rolls out a wheel of
+        // its values beside it, and picking one puts the wheel away (owner,
+        // 2026-12-14, after a date-of-birth picker in a screen recording).
+        for field in ["schedule-day", "schedule-time", "schedule-period"] {
+            XCTAssertTrue(app.buttons[field].exists, "\(field) should be on the picker")
+        }
+        let period = app.buttons["schedule-period"]
+        let other = (period.value as? String) == "AM" ? "PM" : "AM"
+        period.tap()
+        let wheelRow = app.descendants(matching: .any)[other].firstMatch
+        XCTAssertTrue(wheelRow.waitForExistence(timeout: 5), "tapping AM/PM should roll out its wheel")
+        attach(app, "schedule-wheel")
+        wheelRow.tap()
+        XCTAssertTrue(wheelRow.waitForNonExistence(timeout: 5), "picking a value should put the wheel away")
+        XCTAssertTrue(app.staticTexts["schedule-caption"].exists, "the picked time is said in words")
+        attach(app, "schedule-picked")
         app.buttons["Cancel"].tap()
 
         // The money half, below the fold. Every line the customer is being
@@ -1445,6 +1469,13 @@ final class CreaseUITests: XCTestCase {
         // The pin is the answer; no street address is shown on this screen.
         XCTAssertFalse(app.staticTexts["pin-address"].exists, "the pin screen should not show an address")
         attach(app, "pin-confirm")
+        // Swiping in from the left edge goes back one step, to the search
+        // (owner, 2026-12-14), not out of the booking.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.45))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45)))
+        XCTAssertTrue(app.navigationBars["Pickup address"].waitForExistence(timeout: 10),
+                      "an edge swipe on the pin step should return to the address search")
+        XCTAssertFalse(app.buttons["Confirm pickup point"].exists)
     }
 
     /// Quick add: words become steppers, and the photo tools are offered.
@@ -1612,6 +1643,17 @@ final class CreaseUITests: XCTestCase {
         app.buttons["Schedule a pickup for later"].tap()
         XCTAssertTrue(app.navigationBars["Pickup time"].waitForExistence(timeout: 10))
         attach(app, "later-time")
+        // The time wheel: tap the field, the wheel rolls out; tap the field
+        // again and it goes away, leaving the time it shows.
+        let time = app.buttons["schedule-time"]
+        XCTAssertTrue(time.exists)
+        time.tap()
+        let halfHours = app.buttons.matching(NSPredicate(format: "label MATCHES '^[0-9]{1,2}:[0-9]{2}$'"))
+        XCTAssertTrue(halfHours.firstMatch.waitForExistence(timeout: 5), "the time wheel should roll out")
+        XCTAssertGreaterThanOrEqual(halfHours.count, 3, "the wheel shows the half hours either side")
+        sleep(1)   // let it settle for the picture
+        attach(app, "later-time-wheel")
+        time.tap()
         app.buttons["Set"].tap()
         XCTAssertTrue(app.navigationBars["Pickup address"].waitForExistence(timeout: 10))
         app.buttons["Cancel"].tap()

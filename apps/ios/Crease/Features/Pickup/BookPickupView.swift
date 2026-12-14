@@ -213,6 +213,7 @@ struct BookPickupView: View {
         }
         .edgeSwipeBack(enabled: !submitting) { goBack() }
         .task(id: RouteKey(pickup: PinPoint(pickup.coordinate), shop: cleaner?.id)) { await drawRoute() }
+        .task(id: PinPoint(pickup.coordinate)) { await store.loadPickupWait(at: pickup.coordinate) }
         .fullScreenCover(item: $editingPickup) { step in
             switch step {
             case .search:
@@ -239,12 +240,20 @@ struct BookPickupView: View {
                 .environmentObject(store)
                 .presentationBackground(.clear)
             case let .pin(resolved):
-                PinConfirmView(address: resolved) { confirmed, notes in
+                PinConfirmView(address: resolved, onBack: {
+                    editingPickup = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        editingPickup = .search
+                    }
+                }) { confirmed, notes in
                     PinMemory.remember(resolved, at: confirmed.coordinate)
                     PinMemory.remember(confirmed, at: confirmed.coordinate)
                     movePickup(to: confirmed, notes: notes)
                     editingPickup = nil
                 }
+                // See-through while an edge swipe slides it away, so the
+                // screen underneath shows rather than a black gap.
+                .presentationBackground(.clear)
             }
         }
         .sheet(isPresented: $choosingCleaner) {
@@ -481,7 +490,7 @@ struct BookPickupView: View {
                     .rotationEffect(place.heading + .degrees(90))
                     .position(place.point)
             }
-            if let at = pickupOnScreen, let minutes = selected.pickupEtaMinutes {
+            if let at = pickupOnScreen, let minutes = waitMinutes(selected) {
                 RouteEndpoint.caption("Driver \(minutes) min")
                     // Its bottom edge 4 pt above the 34 pt marker around the door.
                     .frame(width: 240, height: 60, alignment: .bottom)
@@ -490,7 +499,7 @@ struct BookPickupView: View {
             }
         }
         .allowsHitTesting(false)
-        .animation(Motion.settle, value: selected.pickupEtaMinutes)
+        .animation(Motion.settle, value: waitMinutes(selected))
     }
 
     private struct RouteKey: Equatable {
@@ -733,11 +742,18 @@ struct BookPickupView: View {
         }
     }
 
+    /// The driver time a tier shows: the typical wait near this door once
+    /// enough real pickups say so, else the tier's estimate. Same number as
+    /// checkout's "Now" card.
+    private func waitMinutes(_ option: ServiceOption) -> Int? {
+        store.pickupWaitMinutes(near: pickup.coordinate, tierEstimate: option.pickupEtaMinutes)
+    }
+
     private var feeExplainer: String {
         let shop = cleaner?.name ?? "the shop"
         // The chips no longer carry the driver time, so the chosen tier's
         // leads the sentence that explains it.
-        let eta = selected.pickupEtaMinutes.map { "Driver in about \($0) min. " } ?? ""
+        let eta = waitMinutes(selected).map { "Driver in about \($0) min. " } ?? ""
         return eta + feeCovers(shop)
     }
 
@@ -875,7 +891,7 @@ struct BookPickupView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(option.name), \(option.priceCents.asMoney)\(option.isRecommended ? ", Best value" : ""). \(option.pickupEtaMinutes.map { "Driver in about \($0) minutes. " } ?? "")\(option.blurb)")
+        .accessibilityLabel("\(option.name), \(option.priceCents.asMoney)\(option.isRecommended ? ", Best value" : ""). \(waitMinutes(option).map { "Driver in about \($0) minutes. " } ?? "")\(option.blurb)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 

@@ -37,7 +37,7 @@ struct CheckoutView: View {
     @Binding var selected: ServiceOption
     @Binding var serviceKind: ServiceKind
     @Binding var quantities: [UUID: Double]
-    /// When the courier should come. `nil` is Standard — as soon as one can get
+    /// When the courier should come. `nil` is Now — as soon as one can get
     /// there — which is what every booking used to be with no way to say
     /// otherwise.
     @Binding var scheduledPickup: Date?
@@ -123,6 +123,7 @@ struct CheckoutView: View {
         .edgeSwipeBack(enabled: !working) { dismiss() }
         .interactiveDismissDisabled(working)
         .task { await store.loadProfile() }
+        .task(id: PinPoint(pickup.coordinate)) { await store.loadPickupWait(at: pickup.coordinate) }
         // A scheduled time belongs to the tier it was chosen under: switching
         // to a tier that collects nothing leaves a pickup time for a pickup
         // that never happens.
@@ -182,7 +183,7 @@ struct CheckoutView: View {
                 earliest: earliestSchedulable,
                 chosen: $scheduledPickup
             )
-            .presentationDetents([.medium])
+            .presentationDetents([.large])
         }
         .sheet(isPresented: $explainingPayment) {
             PaymentMethodsView(walletSupported: walletSupported, walletReady: walletReady)
@@ -320,16 +321,23 @@ struct CheckoutView: View {
     /// the order is ready.
     private var timeTitle: String { selected.pickupEtaMinutes == nil ? "Delivery time" : "Pickup time" }
 
-    /// The window a driver would arrive in if the order were placed now. Only
-    /// quotable on the tiers that actually send one to the customer.
+    /// Minutes until a driver reaches the door if the order is placed now: the
+    /// typical wait near this door from recent real pickups, once there are
+    /// enough of them, else the tier's own estimate (OrderStore.areaWait).
+    /// Only on the tiers that actually send a driver to the customer.
+    private var waitMinutes: Int? {
+        store.pickupWaitMinutes(near: pickup.coordinate, tierEstimate: selected.pickupEtaMinutes)
+    }
+
+    /// The window a driver would arrive in if the order were placed now.
     private var standardWindow: (start: Date, end: Date)? {
-        guard let minutes = selected.pickupEtaMinutes else { return nil }
+        guard let minutes = waitMinutes else { return nil }
         let start = quotedAt.addingTimeInterval(Double(minutes) * 60)
         return (start, start.addingTimeInterval(20 * 60))
     }
 
     /// The first slot worth offering: an hour out, rounded up to the next half
-    /// hour. Sooner than that is what Standard already is.
+    /// hour. Sooner than that is what Now already is.
     private var earliestSchedulable: Date {
         let hourOut = quotedAt.addingTimeInterval(3600)
         let interval: TimeInterval = 1800
@@ -354,9 +362,13 @@ struct CheckoutView: View {
 
             if let standardWindow {
                 HStack(spacing: 12) {
+                    // "Now" with the wait (owner, 2026-12-14: "Instead of
+                    // standard can we have something like 'now' and it show
+                    // average wait times for that area for instant pickup?").
+                    // The arrival window stays in the row above.
                     timeCard(
-                        title: "Standard",
-                        detail: windowText(standardWindow.start, standardWindow.end),
+                        title: "Now",
+                        detail: waitMinutes.map { "About \($0) min wait" } ?? "Next available driver",
                         isOn: scheduledPickup == nil
                     ) { scheduledPickup = nil }
 
@@ -888,57 +900,7 @@ struct ContactPhoneView: View {
 
 // MARK: - Scheduling
 
-/// Pick a slot instead of taking the next driver.
-///
-/// Bounded at both ends: sooner than an hour is what Standard already does, and
-/// a week out is further than any courier quote survives.
-struct SchedulePickupView: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let title: String
-    let earliest: Date
-    @Binding var chosen: Date?
-
-    @State private var draft = Date()
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                DatePicker(
-                    "When",
-                    selection: $draft,
-                    in: earliest...earliest.addingTimeInterval(7 * 86400),
-                    displayedComponents: [.date, .hourAndMinute]
-                )
-                .datePickerStyle(.compact)
-                .padding(.horizontal, 4)
-
-                Text("We'll send a courier to arrive within twenty minutes of this time.")
-                    .font(.app(.footnote))
-                    .foregroundStyle(Theme.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Set") {
-                        chosen = draft
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                }
-            }
-            .onAppear { draft = chosen ?? earliest }
-        }
-    }
-}
+// SchedulePickupView lives in WheelSchedulePicker.swift.
 
 // MARK: - What you can pay with
 

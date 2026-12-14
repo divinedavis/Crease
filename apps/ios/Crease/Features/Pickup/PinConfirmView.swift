@@ -20,6 +20,11 @@ struct PinConfirmView: View {
     /// address keeps opening on itself: whoever searched for it may be booking
     /// a pickup somewhere they are not.
     let startsAtCurrentLocation: Bool
+    /// Back (the button or a swipe in from the left edge, owner 2026-12-14: "I
+    /// need to be able to swipe left from here to go back to the previous
+    /// screen"). In a booking that is the address search one step back; left
+    /// nil (checkout's Edit pin sheet) it just closes this screen.
+    let onBack: (() -> Void)?
     let onConfirm: (ResolvedAddress, String) -> Void
 
     @StateObject private var location = LocationProvider()
@@ -42,10 +47,12 @@ struct PinConfirmView: View {
     init(
         address: ResolvedAddress,
         startsAtCurrentLocation: Bool = false,
+        onBack: (() -> Void)? = nil,
         onConfirm: @escaping (ResolvedAddress, String) -> Void
     ) {
         self.address = address
         self.startsAtCurrentLocation = startsAtCurrentLocation
+        self.onBack = onBack
         self.onConfirm = onConfirm
         // Where the customer is, from the start, when the phone already knows:
         // opening on the saved address and jumping a second later read as the
@@ -119,6 +126,7 @@ struct PinConfirmView: View {
             header
         }
         .safeAreaInset(edge: .bottom) { sheet }
+        .edgeSwipeBack { goBack() }
         .task {
             guard !zoomedIn else { return }
             zoomedIn = true
@@ -158,9 +166,13 @@ struct PinConfirmView: View {
         }
     }
 
+    private func goBack() {
+        if let onBack { onBack() } else { dismiss() }
+    }
+
     private var header: some View {
         HStack {
-            Button { dismiss() } label: {
+            Button { goBack() } label: {
                 Image(systemName: "chevron.left")
                     .font(.app(.body).weight(.semibold))
                     .foregroundStyle(Theme.ink)

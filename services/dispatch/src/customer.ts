@@ -12,6 +12,7 @@ import { RETAIN_ALL } from './payments.js';
 import { cancellationRetainCents } from './pricing.js';
 import { SERVICE_RADIUS_MILES, withinServiceArea } from './serviceArea.js';
 import { parseWindow } from './windows.js';
+import { pickupWait } from './pickupWait.js';
 
 /**
  * When a customer may still call an order off themselves.
@@ -178,6 +179,30 @@ export function registerCustomerRoutes(
    * against sandbox, and a server that guesses gets it wrong for exactly one of
    * them — silently, since Apple accepts the send and delivers nothing.
    */
+  /**
+   * The typical wait for a courier near a door, for checkout's "Now" card
+   * (pickupWait.ts). Signed-in only, and it answers with one rounded number
+   * from at least three trips, so it cannot be used to see who was picked up
+   * where. `minutes: null` means too few trips nearby; the app shows its own
+   * estimate instead.
+   */
+  app.get<{ Querystring: { lat?: string; lng?: string } }>('/v1/me/pickup-wait', async (req, reply) => {
+    const userId = await userIdFrom(req);
+    if (!userId) return reply.code(401).send({ ok: false, error: 'Please sign in again.' });
+    const lat = Number(req.query?.lat);
+    const lng = Number(req.query?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return reply.code(400).send({ ok: false, error: 'lat and lng are required.' });
+    }
+    try {
+      const { minutes } = await pickupWait(db, { lat, lng });
+      return { ok: true, minutes };
+    } catch (err) {
+      req.log.error({ err }, 'pickup wait lookup failed');
+      return { ok: true, minutes: null };
+    }
+  });
+
   app.post<{ Body: { token?: string; environment?: string } }>(
     '/v1/me/push-tokens',
     async (req, reply) => {

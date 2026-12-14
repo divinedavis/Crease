@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import OSLog
 import Supabase
@@ -446,6 +447,40 @@ final class OrderStore: ObservableObject {
             errorMessage = "Couldn't schedule that pickup."
             return nil
         }
+    }
+
+    /// The typical wait for a courier near a door: the middle wait of recent
+    /// real pickups within a mile (dispatch's /v1/me/pickup-wait). Nil `minutes`
+    /// when there are too few trips nearby to say; screens then show the tier's
+    /// own estimate.
+    struct AreaWait: Equatable {
+        let point: PinPoint
+        let minutes: Int?
+    }
+    @Published private(set) var areaWait: AreaWait?
+
+    private struct AreaWaitAnswer: Decodable { let minutes: Int? }
+
+    func loadPickupWait(at coordinate: CLLocationCoordinate2D) async {
+        let point = PinPoint(coordinate)
+        guard areaWait?.point != point else { return }
+        let path = String(format: "/v1/me/pickup-wait?lat=%.5f&lng=%.5f", coordinate.latitude, coordinate.longitude)
+        let answer = try? await DispatchAPI(accessToken: try await accessToken()).get(path, as: AreaWaitAnswer.self)
+        // A failed lookup is remembered as "nothing to say" too, so a screen
+        // that redraws does not ask again for the same door.
+        areaWait = AreaWait(point: point, minutes: answer?.minutes)
+    }
+
+    /// Minutes until a courier reaches `coordinate` on a tier that sends one:
+    /// the area's typical wait once known, else the tier's estimate.
+    func pickupWaitMinutes(near coordinate: CLLocationCoordinate2D, tierEstimate: Int?) -> Int? {
+        Self.waitMinutes(area: areaWait, at: PinPoint(coordinate), tierEstimate: tierEstimate)
+    }
+
+    nonisolated static func waitMinutes(area: AreaWait?, at point: PinPoint, tierEstimate: Int?) -> Int? {
+        guard let tierEstimate else { return nil }
+        if let area, area.point == point, let minutes = area.minutes { return minutes }
+        return tierEstimate
     }
 
     private struct ReturnWindow: Encodable {
