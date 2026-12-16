@@ -275,8 +275,17 @@ ssh "$HOST" "set -e
   chmod -R u=rwX,g=rX,o= $REMOTE
   # Next writes its incremental cache here at runtime (revalidatePath); without
   # a writable subtree a root-owned code tree turns that into an EACCES.
-  mkdir -p $REMOTE/apps/portal/.next/cache $REMOTE/apps/web/.next/cache
-  chown -R $SERVICE_USER:$SERVICE_USER $REMOTE/apps/portal/.next/cache $REMOTE/apps/web/.next/cache
+  # Two places: .next/cache (images, fetches) and, since Next 15.5.2x,
+  # .next/server/route-cache, where a page that was rendered again is saved.
+  # The second was missing until 2026-12-16: every refresh of a neighborhood
+  # page, /guides or the sitemap logged \"Failed to update prerender cache ...
+  # EACCES\" (100 to 450 a day in web.log) and the fresh page lived in memory
+  # only. The rsync above deletes route-cache on every deploy, so no page
+  # rendered by the old build outlives it; keep it out of the excludes.
+  mkdir -p $REMOTE/apps/portal/.next/cache $REMOTE/apps/web/.next/cache \\
+           $REMOTE/apps/portal/.next/server/route-cache $REMOTE/apps/web/.next/server/route-cache
+  chown -R $SERVICE_USER:$SERVICE_USER $REMOTE/apps/portal/.next/cache $REMOTE/apps/web/.next/cache \\
+           $REMOTE/apps/portal/.next/server/route-cache $REMOTE/apps/web/.next/server/route-cache
   if [ -d $REMOTE/secrets ]; then chown -R $SERVICE_USER:$SERVICE_USER $REMOTE/secrets; chmod 700 $REMOTE/secrets; fi
   for f in $REMOTE/services/dispatch/.env $REMOTE/apps/portal/.env.local $REMOTE/apps/web/.env.local; do
     if [ -f \"\$f\" ]; then chown $SERVICE_USER:$SERVICE_USER \"\$f\"; chmod 600 \"\$f\"; fi
