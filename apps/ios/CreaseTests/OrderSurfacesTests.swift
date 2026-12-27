@@ -10,16 +10,21 @@ import Testing
                               city: "Brooklyn", state: "NY", turnaroundHours: 48, lat: nil, lng: nil)
 
     static func order(_ status: OrderStatus, code: String = "A7C219", age: TimeInterval = 0,
-                      readyAt: Date? = nil, tier: String = "round_trip", total: Int? = nil) -> Order {
-        Order(
+                      readyAt: Date? = nil, tier: String = "round_trip", total: Int? = nil,
+                      pickupAt: Date = Date(), returnAt: Date? = nil, leg: String? = nil) -> Order {
+        let pickup = [OrderStatus.pickupDispatched, .inTransitToCleaner].contains(status)
+        let legs = leg.map { [DeliveryLeg(id: UUID(), leg: pickup ? "pickup" : "return", status: $0, provider: "mock",
+                                          courierName: "Sam Rider", courierPhone: nil, courierVehicle: nil, trackingUrl: nil,
+                                          dropoffPincode: "4411", pickedUpAt: nil, completedAt: nil)] }
+        return Order(
             id: UUID(), shortCode: code, status: status, serviceTier: tier,
             estimateSubtotalCents: 2000, subtotalCents: total, totalCents: total,
             deliveryFeeCents: 2995, serviceFeeCents: 0,
-            pickupWindowStart: Date(), pickupWindowEnd: Date(),
-            returnWindowStart: nil, returnWindowEnd: nil, estimatedReadyAt: nil, readyAt: readyAt,
+            pickupWindowStart: pickupAt, pickupWindowEnd: Date(),
+            returnWindowStart: returnAt, returnWindowEnd: nil, estimatedReadyAt: nil, readyAt: readyAt,
             customerNotes: "Buzz 4B", cleanerNotes: nil, customerItemCount: nil, cleanerItemCount: nil,
             createdAt: Date().addingTimeInterval(-age), cleaner: shop, address: nil,
-            orderItems: nil, deliveryLegs: nil
+            orderItems: nil, deliveryLegs: legs
         )
     }
 
@@ -98,25 +103,73 @@ import Testing
 
     // MARK: Live Activity
 
-    @Test func aCardOnlyWhileACourierHasTheBag() {
+    @Test func aCardOnlyWhenSomethingIsHappening() {
         #expect(LiveOrderPolicy.state(for: Self.order(.pickupDispatched))?.leg == .pickup)
         #expect(LiveOrderPolicy.state(for: Self.order(.inTransitToCleaner))?.leg == .pickup)
         #expect(LiveOrderPolicy.state(for: Self.order(.returnDispatched))?.leg == .delivery)
         #expect(LiveOrderPolicy.state(for: Self.order(.inTransitToCustomer))?.step == 3)
-        for status: OrderStatus in [.draft, .scheduled, .atCleaner, .awaitingApproval, .cleaning, .ready,
+        for status: OrderStatus in [.draft, .scheduled, .atCleaner, .awaitingApproval, .cleaning,
                                     .delivered, .cancelled, .failed] {
             #expect(LiveOrderPolicy.state(for: Self.order(status)) == nil, "\(status)")
         }
     }
 
     @Test func aTripEndsWithOneLastWordOrNone() {
-        let atShop = LiveOrderPolicy.finalState(for: Self.order(.atCleaner), leg: .pickup)
+        let atShop = LiveOrderPolicy.card(for: Self.order(.atCleaner))
         #expect(atShop?.finished == true)
         #expect(atShop?.title == "At Fulton Cleaners")
-        #expect(LiveOrderPolicy.finalState(for: Self.order(.delivered), leg: .delivery)?.step == 4)
-        #expect(LiveOrderPolicy.finalState(for: Self.order(.cancelled), leg: .pickup) == nil)
-        #expect(LiveOrderPolicy.finalState(for: Self.order(.failed), leg: .delivery) == nil)
-        #expect(LiveOrderPolicy.finalState(for: nil, leg: .pickup) == nil)
+        #expect(LiveOrderPolicy.card(for: Self.order(.delivered))?.step == 4)
+        #expect(LiveOrderPolicy.card(for: Self.order(.cancelled)) == nil)
+        #expect(LiveOrderPolicy.card(for: Self.order(.failed)) == nil)
+    }
+
+    @Test func theCourierMovesTheCardForward() {
+        let trip: [(OrderStatus, String)] = [(.pickupDispatched, "dispatching"), (.pickupDispatched, "courier_assigned"),
+                                             (.pickupDispatched, "at_pickup"), (.inTransitToCleaner, "picked_up"),
+                                             (.inTransitToCleaner, "at_dropoff")]
+        let cards = trip.compactMap { LiveOrderPolicy.state(for: Self.order($0.0, leg: $0.1)) }
+        #expect(cards.count == trip.count)
+        #expect(cards.map(\.stage) == cards.map(\.stage).sorted())
+        #expect(cards[0].title == "Finding your driver")
+        #expect(cards[2].title == "Your driver is here")
+        #expect(LiveOrderPolicy.state(for: Self.order(.inTransitToCustomer, leg: "at_dropoff"))?.title == "Your driver is outside")
+    }
+
+    @Test func aTripBookedAheadWaitsForItsDriver() {
+        let tomorrow = Date().addingTimeInterval(86400)
+        #expect(LiveOrderPolicy.card(for: Self.order(.pickupDispatched, pickupAt: tomorrow, leg: "dispatching")) == nil)
+        #expect(LiveOrderPolicy.card(for: Self.order(.pickupDispatched, pickupAt: tomorrow, leg: "en_route_to_pickup")) != nil)
+        let booked = LiveOrderPolicy.card(for: Self.order(.returnDispatched, returnAt: tomorrow, leg: "dispatching"))
+        #expect(booked?.booked == true && booked?.finished == true)
+        #expect(booked?.slots.first?.day == "Tomorrow")
+    }
+
+    @Test func readyClothesOfferThreeTimesForEightHours() {
+        let now = Date(timeIntervalSince1970: 1_798_470_000)   // Mon Dec 28 2026, 10 AM in New York
+        let ready = Self.order(.ready, readyAt: now.addingTimeInterval(-60))
+        #expect(LiveOrderPolicy.state(for: ready, now: now)?.slots.map(\.day) == ["This morning", "This afternoon", "Tonight"])
+        #expect(LiveOrderPolicy.state(for: Self.order(.ready, readyAt: now, tier: "pickup_only"), now: now) == nil)
+        #expect(LiveOrderPolicy.state(for: ready, now: now.addingTimeInterval(9 * 3600)) == nil)
+        // 7:30 PM: tonight has under an hour left.
+        let evening = DeliverySlots.next(from: now.addingTimeInterval(9.5 * 3600))
+        #expect(evening.map(\.day) == ["Tomorrow", "Tomorrow", "Tomorrow"])
+        #expect(evening.first?.start == 1_798_552_800)   // Tuesday 9 AM
+    }
+
+    /// What services/dispatch/src/liveActivity.ts sends must decode here, or
+    /// the card silently stops moving.
+    @Test func theServersPayloadDecodes() throws {
+        let json = #"{"finished":false,"slots":[{"start":1798552800,"end":1798563600,"day":"Tomorrow","hours":"9 AM–12 PM","sky":"morning"}],"booked":false,"leg":"ready","title":"Your clothes are ready","detail":"Pick a delivery time","step":3,"stage":0}"#
+        let state = try JSONDecoder().decode(OrderActivityAttributes.ContentState.self, from: Data(json.utf8))
+        #expect(state.leg == .ready && state.slots.first?.sky == "morning")
+        let who = #"{"orderId":"11111111-1111-1111-1111-111111111111","shortCode":"A7C219","shopName":"Fulton Cleaners","stepLabels":["Pickup"]}"#
+        #expect(try JSONDecoder().decode(OrderActivityAttributes.self, from: Data(who.utf8)).shortCode == "A7C219")
+    }
+
+    @Test func theCardNamesNoCourierAddressOrPin() throws {
+        let state = LiveOrderPolicy.state(for: Self.order(.inTransitToCustomer, leg: "at_dropoff"))
+        let json = String(decoding: try JSONEncoder().encode(state), as: UTF8.self)
+        for secret in ["Sam Rider", "4411", "Buzz 4B", "Brooklyn"] { #expect(!json.contains(secret)) }
     }
 
     @Test func theCardStateHoldsNothingThatDrifts() {

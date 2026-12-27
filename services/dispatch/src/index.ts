@@ -11,6 +11,7 @@ import { registerCanvassRoutes } from './canvass.js';
 import { registerCustomerRoutes } from './customer.js';
 import { confirmAndDispatch } from './confirm.js';
 import { PushService } from './push.js';
+import { LiveActivityService } from './liveActivity.js';
 import { readyWindow } from './ready.js';
 import { dashboardStats } from './stats.js';
 import { buildPaymentProvider, buildConnectProvider, verifyStripeSignature } from '@crease/payments';
@@ -48,6 +49,9 @@ const payments = new PaymentService(db, paymentProvider, app.log, (id) =>
 const connectProvider = buildConnectProvider(config.payments);
 const payouts = new PayoutService(db, connectProvider, app.log);
 const push = new PushService(db, app.log);
+// The Lock Screen card follows every change a courier event makes.
+const live = new LiveActivityService(db, push, app.log);
+orders.onChange = (id) => live.changed(id);
 
 // Public, unauthenticated, and aggregate-only: the canvass counters the
 // portfolio tile on divinedavis.com renders. Kept off /v1/ deliberately —
@@ -58,7 +62,7 @@ registerCanvassRoutes(app, db);
 // Customer-facing routes, authenticated by the caller's own Supabase token.
 // Deliberately separate from /v1/, which stays loopback-only and shared-secret
 // guarded because it can dispatch and charge without an owner check.
-registerCustomerRoutes(app, db, orders, payments, payouts, push);
+registerCustomerRoutes(app, db, orders, payments, payouts, push, live);
 
 // Capture the raw body for every request so signature verification never has
 // to re-serialize a parsed object (key order changes break the HMAC).
@@ -318,6 +322,8 @@ app.post<{ Params: { id: string } }>(
       }
     }
 
+    live.changed(req.params.id);
+
     // The clothes are done whether or not a phone could be told so. Never fail
     // this call over a notification.
     let notified: { sent: number; skipped?: string } = { sent: 0, skipped: 'not_attempted' };
@@ -561,6 +567,8 @@ app.post<{ Params: { id: string } }>(
         .eq('id', req.params.id);
       return reply.code(409).send({ ok: false, errors });
     }
+
+    live.changed(req.params.id);
 
     // Release or refund the money too. Cancelling the couriers but leaving a
     // customer's money on a dead order is the complaint that ends a young

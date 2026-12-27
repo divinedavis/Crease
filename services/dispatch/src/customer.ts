@@ -13,6 +13,11 @@ import { cancellationRetainCents } from './pricing.js';
 import { SERVICE_RADIUS_MILES, withinServiceArea } from './serviceArea.js';
 import { parseWindow } from './windows.js';
 import { pickupWait } from './pickupWait.js';
+import type { LiveActivityService } from './liveActivity.js';
+
+/** APNs live tokens are hex like device tokens, only longer. */
+const LIVE_TOKEN = /^[0-9a-f]{32,512}$/;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /**
  * When a customer may still call an order off themselves.
@@ -95,6 +100,7 @@ export function registerCustomerRoutes(
   payments: PaymentService,
   payouts: PayoutService,
   push: PushService,
+  live: LiveActivityService,
 ) {
   /**
    * Resolve the bearer token to a user id.
@@ -234,6 +240,56 @@ export function registerCustomerRoutes(
       }
     },
   );
+
+  /**
+   * Where to send this customer's live notification (liveActivity.ts): the
+   * phone's 'start' token, or one card's 'update' token with the order it is
+   * for. The order must be the caller's own, or a guessed id would subscribe a
+   * stranger's phone to it.
+   */
+  app.post<{ Body: { kind?: string; token?: string; environment?: string; orderId?: string } }>(
+    '/v1/me/live-tokens',
+    async (req, reply) => {
+      const userId = await userIdFrom(req);
+      if (!userId) return reply.code(401).send({ ok: false, error: 'Please sign in again.' });
+      const { kind, environment } = req.body ?? {};
+      const token = String(req.body?.token ?? '').trim().toLowerCase();
+      if (!LIVE_TOKEN.test(token) || (kind !== 'start' && kind !== 'update')
+        || (environment !== 'sandbox' && environment !== 'production')) {
+        return reply.code(400).send({ ok: false, error: 'That is not a live notification token.' });
+      }
+      let orderId: string | null = null;
+      if (kind === 'update') {
+        orderId = String(req.body?.orderId ?? '').toLowerCase();
+        const { data: order } = UUID.test(orderId)
+          ? await db.from('orders').select('customer_id').eq('id', orderId).maybeSingle()
+          : { data: null };
+        if (order?.customer_id !== userId) return reply.code(404).send({ ok: false, error: 'Order not found.' });
+      }
+      try {
+        await live.register(userId, kind, token, environment, orderId);
+        return { ok: true };
+      } catch (err) {
+        req.log.error({ err }, 'live token registration failed');
+        return reply.code(502).send({ ok: false, error: 'Could not register this device.' });
+      }
+    },
+  );
+
+  app.post<{ Body: { tokens?: unknown } }>('/v1/me/live-tokens/forget', async (req, reply) => {
+    const userId = await userIdFrom(req);
+    if (!userId) return reply.code(401).send({ ok: false, error: 'Please sign in again.' });
+    const raw = req.body?.tokens;
+    const tokens = (Array.isArray(raw) ? raw : []).slice(0, 20).map((t) => String(t).toLowerCase()).filter((t) => LIVE_TOKEN.test(t));
+    if (!tokens.length) return { ok: true };
+    try {
+      await live.forget(userId, tokens);
+      return { ok: true };
+    } catch (err) {
+      req.log.error({ err }, 'live tokens not forgotten');
+      return reply.code(502).send({ ok: false, error: 'Could not update this device.' });
+    }
+  });
 
   app.post<{ Params: { id: string } }>('/v1/me/orders/:id/payment-intent', async (req, reply) => {
     const order = await ownedOrder(req, reply);
@@ -519,6 +575,8 @@ export function registerCustomerRoutes(
         errors,
       });
     }
+
+    live.changed(req.params.id);
 
     // What comes back depends on custody, not on the status the order is in.
     // 'failed' is cancellable so a customer whose courier never showed can

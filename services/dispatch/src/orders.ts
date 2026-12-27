@@ -104,6 +104,9 @@ const ORDER_STATUS_BY_LEG: Record<LegType, Partial<Record<LegStatus, string>>> =
 };
 
 export class OrderService {
+  /** Told when a courier event moved an order. Must not throw or block. */
+  onChange?: (orderId: string) => void;
+
   constructor(
     private readonly db: SupabaseClient,
     private readonly chain: ProviderChain,
@@ -596,6 +599,7 @@ export class OrderService {
         .single();
 
       await this.applyOrderStatus(orderId, leg, state.status);
+      this.onChange?.(orderId);
       this.log.info({ orderId, leg, provider: best.provider.name }, 'leg dispatched');
       return updated;
     } catch (err) {
@@ -610,6 +614,7 @@ export class OrderService {
         })
         .eq('id', legRow.id);
       if (!retryable) await this.applyOrderStatus(orderId, leg, 'failed');
+      this.onChange?.(orderId);
       throw err;
     }
   }
@@ -767,6 +772,7 @@ export class OrderService {
       }
 
       await this.applyOrderStatus(leg.order_id, leg.leg as LegType, event.status, event.completedAt);
+      this.onChange?.(leg.order_id);
       return;
     }
 

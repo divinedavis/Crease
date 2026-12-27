@@ -2,12 +2,13 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// The courier trip on the Lock Screen and in the Dynamic Island.
+/// The order's live notification on the Lock Screen (LiveCards.swift) and in
+/// the Dynamic Island.
 struct OrderLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: OrderActivityAttributes.self) { context in
-            TripLockScreenView(attributes: context.attributes, state: context.state)
-                .activityBackgroundTint(Color.black.opacity(0.75))
+            LiveCard(attributes: context.attributes, state: context.state, isStale: context.isStale)
+                .activityBackgroundTint(.black)
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(OrderLink.order(context.attributes.orderId).url)
         } dynamicIsland: { context in
@@ -30,6 +31,10 @@ struct OrderLiveActivityWidget: Widget {
             // The order code sits beside the track: in the trailing region it
             // wrapped ("C1F53 / A") or was clipped by the island's corner.
             DynamicIslandExpandedRegion(.bottom) {
+                if s.leg == .ready {
+                    SlotRow(orderId: a.orderId, slots: s.slots, booked: s.booked, height: 30)
+                        .dynamicTypeSize(...DynamicTypeSize.large)
+                } else {
                 HStack(spacing: 10) {
                     StepTrack(step: s.step, count: a.stepLabels.count, lit: WidgetStyle.accentOnDark,
                               unlit: .white.opacity(0.25))
@@ -42,13 +47,14 @@ struct OrderLiveActivityWidget: Widget {
                 // Clear of the island's rounded corners on both sides.
                 .padding(.horizontal, 10)
                 .padding(.top, 4)
+                }
             }
         } compactLeading: {
             IslandWidth { limited in
                 HStack(spacing: 4) {
                     TripIcon(size: 20)
                     if !limited {
-                        Text(s.leg == .pickup ? "Pickup" : "Return")
+                        Text(s.leg == .pickup ? "Pickup" : s.leg == .ready ? "Ready" : "Return")
                             .font(.caption2.weight(.semibold))
                             .lineLimit(1)
                     }
@@ -79,7 +85,7 @@ enum StepText {
 }
 
 /// The Crease app icon, wherever the trip shows: the island's compact and
-/// minimal views, the expanded island and the Lock Screen card (owner,
+/// minimal views and the expanded island (owner,
 /// 2026-11-30: "Instead of the car that icon should be our app icon"). A
 /// bag or a car said which leg it was; the words beside it already do.
 ///
@@ -97,46 +103,6 @@ struct TripIcon: View {
             // The Home Screen icon's corner, to scale.
             .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
             .accessibilityHidden(true)
-    }
-}
-
-/// Lock Screen and the banner on phones without a Dynamic Island.
-struct TripLockScreenView: View {
-    let attributes: OrderActivityAttributes
-    let state: OrderActivityAttributes.ContentState
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                TripIcon(size: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(state.title).font(.headline).foregroundStyle(.white).lineLimit(1)
-                    Text(state.detail).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
-                }
-                Spacer(minLength: 8)
-                // The order code alone: the app icon on the left already says
-                // whose card this is (owner, 2026-11-30: "Remove the crease
-                // text since we have the logo on the left already").
-                Text(attributes.shortCode)
-                    .font(.caption.weight(.semibold).monospaced())
-                    .foregroundStyle(.white.opacity(0.75))
-            }
-            StepTrack(step: state.step, count: attributes.stepLabels.count,
-                      lit: WidgetStyle.accentOnDark, unlit: .white.opacity(0.25))
-            HStack {
-                ForEach(Array(attributes.stepLabels.enumerated()), id: \.offset) { i, label in
-                    Text(label)
-                        .font(.caption2.weight(i == state.step ? .bold : .regular))
-                        .foregroundStyle(i == state.step ? .white : .white.opacity(0.6))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-            }
-            .accessibilityHidden(true)
-        }
-        .padding(16)
-        .accessibilityElement(children: .combine)
     }
 }
 

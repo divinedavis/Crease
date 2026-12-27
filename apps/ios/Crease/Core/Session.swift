@@ -276,6 +276,9 @@ final class Session: ObservableObject {
     }
 
     func signOut() async {
+        // While there is still a session to say it with: no more live
+        // notifications about this customer's orders on this phone.
+        await OrderLivePush.forget(accessToken: try? await client.auth.session.accessToken)
         try? await client.auth.signOut()
         OrderCache.clearAll()
         OrderSurfaces.customerSignedOut()

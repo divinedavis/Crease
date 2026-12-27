@@ -22,8 +22,12 @@ final class AppLock: ObservableObject {
 
     private static let key = "app.lock.biometricEnabled"
 
+    /// Readable before any screen exists, for a live notification that wakes
+    /// the app in the background.
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+
     init() {
-        let enabled = UserDefaults.standard.bool(forKey: Self.key)
+        let enabled = Self.isOn
         isEnabled = enabled
         // If the lock is on, a cold launch starts locked.
         isLocked = enabled

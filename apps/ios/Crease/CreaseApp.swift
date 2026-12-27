@@ -204,7 +204,7 @@ private struct SignedInRoot: View {
         #if DEBUG
         // UI tests: the demo customer has no order with a courier on the road,
         // and only one can show the Live Activity. Compiled out of Release.
-        if ProcessInfo.processInfo.arguments.contains("-uiTestCourierTrip") {
+        if UITestTrip.isOn {
             orders = UITestTrip.puttingNewestOnTheRoad(orders)
         }
         #endif

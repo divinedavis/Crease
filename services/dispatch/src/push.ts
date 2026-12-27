@@ -335,12 +335,48 @@ export class PushService {
     return { sent };
   }
 
+  /**
+   * One Live Activity payload to a set of tokens (liveActivity.ts), with the
+   * same two repairs an alert gets: a token filed under the wrong APNs is
+   * retried on the other and refiled, and one Apple has retired is deleted.
+   */
+  async sendLive(
+    table: 'live_activity_tokens',
+    rows: { token: string; environment: PushEnvironment }[],
+    payload: string,
+  ): Promise<{ delivered: string[] }> {
+    const creds = this.credentials();
+    if (!creds) return { delivered: [] };
+    const all: string[] = [];
+    for (const environment of ['production', 'sandbox'] as const) {
+      const tokens = rows.filter((r) => r.environment === environment).map((r) => r.token);
+      if (!tokens.length) continue;
+      const first = await this.deliver(environment, tokens, payload, null, creds, true);
+      all.push(...first.delivered);
+      const stale = [...first.stale];
+      if (first.wrongEnvironment.length) {
+        const other = environment === 'sandbox' ? 'production' : 'sandbox';
+        const retry = await this.deliver(other, first.wrongEnvironment, payload, null, creds, true);
+        all.push(...retry.delivered);
+        // Neither APNs knows it. Unlike a device token, nothing re-registers a
+        // card that is gone, so there is no reason to keep trying it.
+        stale.push(...retry.stale, ...retry.wrongEnvironment);
+        if (retry.delivered.length) {
+          await this.db.from(table).update({ environment: other }).in('token', retry.delivered);
+        }
+      }
+      if (stale.length) await this.db.from(table).delete().in('token', stale);
+    }
+    return { delivered: all };
+  }
+
   private async deliver(
     environment: PushEnvironment,
     tokens: string[],
     payload: string,
-    collapseId: string,
+    collapseId: string | null,
     creds: { key: KeyObject; keyId: string; teamId: string },
+    live = false,
   ): Promise<{
     delivered: string[];
     stale: string[];
@@ -367,12 +403,12 @@ export class PushService {
             ':method': 'POST',
             ':path': `/3/device/${token}`,
             authorization: `bearer ${jwt}`,
-            'apns-topic': config.apns.bundleId,
-            'apns-push-type': 'alert',
+            'apns-topic': live ? `${config.apns.bundleId}.push-type.liveactivity` : config.apns.bundleId,
+            'apns-push-type': live ? 'liveactivity' : 'alert',
             'apns-priority': '10',
             // Two sends for the same order collapse into one on the lock
             // screen rather than stacking.
-            'apns-collapse-id': collapseId,
+            ...(collapseId ? { 'apns-collapse-id': collapseId } : {}),
           }, payload);
 
           if (res.status === 200) {

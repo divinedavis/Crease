@@ -70,6 +70,7 @@ final class PushRegistrar {
     func customerSignedIn(userId: UUID, session: Session) async {
         self.session = session
         self.userId = userId
+        OrderLivePush.customerSignedIn(session)
         guard await UNUserNotificationCenter.current().notificationSettings()
             .authorizationStatus == .authorized
         else { return }
@@ -204,6 +205,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // Links asked for by an intent (the Control Center control's "open my
         // order") before there was a screen to open them on.
         OrderLinkRequests.handler = { PushRouter.shared.open($0) }
+        // A live notification can wake the app with no screen: its token has
+        // to be reported, and a time tapped on it booked, from here.
+        DeliveryBooking.handler = { await OrderLiveActivities.book(orderId: $0, start: $1, end: $2) }
+        OrderLivePush.start()
         return true
     }
 

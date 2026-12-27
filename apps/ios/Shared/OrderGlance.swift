@@ -109,21 +109,34 @@ extension OrderGlance {
     }
 }
 
-/// The Live Activity for an order while a courier has it: on the Lock Screen
-/// and in the Dynamic Island.
+/// A delivery window offered on the "clothes ready" card. Whole epoch seconds,
+/// not Date: the server writes this too, and a push payload's Date is seconds
+/// since 2001.
+struct DeliverySlot: Codable, Hashable, Sendable {
+    var start: Int
+    var end: Int
+    /// "Tonight", "Tomorrow", "Wednesday".
+    var day: String
+    /// "5–8 PM".
+    var hours: String
+    /// "morning", "afternoon" or "evening": which sky the button wears.
+    var sky: String
+}
+
+/// The Live Activity for an order: a courier trip, or clothes waiting for a
+/// delivery time. On the Lock Screen and in the Dynamic Island.
 ///
-/// Started and updated by the app from the order updates it already receives
-/// while it is open (OrderStore's realtime channel). There is no push-to-start
-/// or push-update yet, so it moves only while Crease is running; the server
-/// half is a follow-up.
+/// Moved by the app while it is open (OrderLiveActivities) and by the
+/// dispatcher over APNs while it is not (services/dispatch/src/liveActivity.ts,
+/// whose CardState is this ContentState field for field: change both).
 ///
 /// Same privacy line as OrderGlance: no address, courier name, phone or PIN —
 /// a Lock Screen is readable by whoever holds the phone.
 struct OrderActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
-        /// Which courier trip this is.
+        /// Which part of the journey this is.
         enum Leg: String, Codable, Hashable {
-            case pickup, delivery
+            case pickup, ready, delivery
         }
 
         var leg: Leg
@@ -131,8 +144,14 @@ struct OrderActivityAttributes: ActivityAttributes {
         var detail: String
         /// 0...4 on the journey track.
         var step: Int
-        /// The trip is over (at the shop, or delivered); the card is leaving.
+        /// The last word on this part (at the shop, booked, delivered); the
+        /// card is leaving.
         var finished: Bool
+        /// 0...1 along the courier's trip; half way is the handover.
+        var stage: Double = 0
+        /// Delivery times to choose from, or the one booked.
+        var slots: [DeliverySlot] = []
+        var booked: Bool = false
     }
 
     var orderId: UUID
