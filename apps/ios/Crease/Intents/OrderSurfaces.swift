@@ -255,9 +255,16 @@ enum OrderLiveActivities {
     /// A time tapped on the "clothes ready" card. Runs in the background with
     /// the app possibly not on screen, so the card itself carries the answer.
     static func book(orderId: UUID, start: Int, end: Int) async {
-        guard let card = Card.activities.first(where: { $0.attributes.orderId == orderId }),
-              let slot = card.content.state.slots.first(where: { $0.start == start && $0.end == end })
-        else { return }
+        // By the time offered, not just the order: a finished card for the same
+        // order can still be on the Lock Screen beside this one.
+        func offered(_ card: Card) -> DeliverySlot? {
+            guard card.attributes.orderId == orderId, !card.content.state.finished else { return nil }
+            return card.content.state.slots.first { $0.start == start && $0.end == end }
+        }
+        guard let card = Card.activities.first(where: { offered($0) != nil }), let slot = offered(card) else {
+            log.error("a delivery time was tapped on a card that no longer offers it")
+            return
+        }
         struct Window: Encodable { let start: Date; let end: Date }
         let from = Date(timeIntervalSince1970: TimeInterval(start))
         do {
@@ -301,7 +308,10 @@ enum UITestTrip {
     static func puttingNewestOnTheRoad(_ orders: [Order]) -> [Order] {
         guard let target = orders.filter({ $0.status.isActive && $0.status != .draft })
             .max(by: { $0.createdAt < $1.createdAt }) else { return orders }
-        return orders.map { $0.id == target.id ? (onTheRoad($0) ?? $0) : $0 }
+        // One card at a time: another order that is really ready would stack its
+        // own on top of the one under test.
+        return orders.filter { $0.id == target.id || $0.status != .ready }
+            .map { $0.id == target.id ? (onTheRoad($0) ?? $0) : $0 }
     }
 
     private static func onTheRoad(_ order: Order) -> Order? {

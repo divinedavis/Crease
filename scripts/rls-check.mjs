@@ -201,6 +201,17 @@ const { data: anonOrders } = await anon.from('orders').select('id').limit(5);
 check('anon sees no orders', (anonOrders ?? []).length === 0);
 const { data: anonProfiles } = await anon.from('profiles').select('id').limit(5);
 check('anon sees no profiles', (anonProfiles ?? []).length === 0);
+// The app opens without an account (App Review 5.1.1(v), migration 0060).
+const { data: anonShops } = await anon.from('cleaners').select('id, name, active');
+check('anon can browse active shops', (anonShops ?? []).length > 0 && anonShops.every((s) => s.active));
+const { data: anonMenu } = await anon.from('service_items').select('cleaner_id, active');
+check("anon can read active shops' prices only", (anonMenu ?? []).length > 0
+  && anonMenu.every((m) => m.active && anonShops.some((s) => s.id === m.cleaner_id)));
+const { error: anonSecretErr } = await anon.from('cleaners').select('*').limit(1);
+check("anon cannot read a shop's private columns", !!anonSecretErr);
+const { error: anonWrite, data: anonWrote } = await anon
+  .from('service_items').update({ sort_order: 0 }).eq('id', rivalOrder.id).select('id');
+check('anon cannot change a price list', !!anonWrite && (anonWrote ?? []).length === 0);
 
 await admin.from('orders').delete().eq('id', rivalOrder.id);
 

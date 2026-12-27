@@ -34,7 +34,12 @@ struct AccountView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    header
+                    if store.isGuest {
+                        SignInCard(title: "You're browsing as a guest",
+                                   detail: "Look at anything you like. You only need an account to place an order.", art: .shield)
+                    } else {
+                        header
+                    }
 
                     LazyVGrid(columns: columns, spacing: 12) {
                         tile("Help", art: .lifebuoy, index: 0) {
@@ -43,7 +48,7 @@ struct AccountView: View {
                         tile("Privacy", art: .shield, index: 1) {
                             if let url = URL(string: "https://creasenyc.com/privacy.html") { openURL(url) }
                         }
-                        if lock.biometry != .none {
+                        if !store.isGuest, lock.biometry != .none {
                             tile(
                                 lock.isEnabled ? "\(lock.biometry.label) on" : "\(lock.biometry.label) lock",
                                 art: .padlock,
@@ -58,11 +63,13 @@ struct AccountView: View {
                         // The other half of "delete my account": people are
                         // entitled to a copy of what we hold on them, and it
                         // is all readable under their own session anyway.
+                        if !store.isGuest {
                         tile(exporting ? "Preparing…" : "Your data", art: .box, index: 3) {
                             Task { await performExport() }
                         }
                         .disabled(exporting)
                         .accessibilityLabel(exporting ? "Preparing…" : "Download my data")
+                        }
                     }
 
                     if !store.addresses.isEmpty {
@@ -75,6 +82,7 @@ struct AccountView: View {
                         }
                     }
 
+                    if !store.isGuest {
                     HStack(spacing: 10) {
                         row("Sign out", symbol: "rectangle.portrait.and.arrow.right", role: nil) {
                             Task { await session.signOut() }
@@ -85,6 +93,7 @@ struct AccountView: View {
                         .disabled(deleting)
                     }
                     .padding(.top, 4)
+                    }
                 }
                 .padding(20)
             }

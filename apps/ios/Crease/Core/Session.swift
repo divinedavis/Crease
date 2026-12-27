@@ -43,7 +43,35 @@ final class Session: ObservableObject {
         case signedIn(userId: UUID)
     }
 
-    @Published private(set) var state: State = .loading
+    @Published private(set) var state: State = .loading {
+        willSet {
+            // Someone who signs in from checkout keeps the screen, and the
+            // bag, they built as a guest: the shell they are in is adopted
+            // rather than rebuilt under the new customer id.
+            switch newValue {
+            case let .signedIn(id): if browsing { adopted = id; browsing = false }
+            case .signedOut: adopted = nil; browsing = false
+            case .loading: break
+            }
+        }
+    }
+    /// Looking around without an account.
+    @Published private(set) var browsing = false
+    private var adopted: UUID?
+
+    func browse() {
+        guard state == .signedOut else { return }
+        errorMessage = nil
+        browsing = true
+    }
+
+    /// Which tab shell is on screen. A different customer gets a new one; a
+    /// guest who becomes a customer keeps theirs.
+    var shellId: String {
+        guard let userId, userId != adopted else { return "guest" }
+        return userId.uuidString
+    }
+
     @Published var errorMessage: String?
 
     let client: SupabaseClient

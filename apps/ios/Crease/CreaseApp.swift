@@ -144,19 +144,21 @@ struct RootView: View {
                 .controlSize(.large)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.canvas)
-        case .signedOut:
+        case .signedOut where !session.browsing:
             SignInView()
-        case let .signedIn(userId):
+        case .signedOut, .signedIn:
             // Identity keyed on the customer so signing in as someone else
             // builds a new store rather than showing them the last account's
             // orders while the fetch is in flight.
-            SignedInRoot(session: session, userId: userId)
-                .id(userId)
+            // The one exception is a guest signing in (Session.shellId).
+            SignedInRoot(session: session, userId: session.userId)
+                .id(session.shellId)
         }
     }
 }
 
-/// Owns the `OrderStore` for as long as one customer stays signed in.
+/// Owns the `OrderStore` for as long as one customer stays signed in, or for a
+/// guest looking around.
 ///
 /// This used to be `OrdersView().environmentObject(OrderStore(client:))`
 /// written inline in `RootView.body`, which made a brand-new empty store on
@@ -172,11 +174,12 @@ struct RootView: View {
 /// view's identity, so the store now outlives a re-render.
 private struct SignedInRoot: View {
     let session: Session
-    let userId: UUID
+    /// Nil while someone browses without an account.
+    let userId: UUID?
     @StateObject private var store: OrderStore
     @EnvironmentObject private var lock: AppLock
 
-    init(session: Session, userId: UUID) {
+    init(session: Session, userId: UUID?) {
         self.session = session
         self.userId = userId
         _store = StateObject(wrappedValue: OrderStore(client: session.client, userId: userId))
@@ -190,16 +193,21 @@ private struct SignedInRoot: View {
             // or the next "your clothes are ready" reaches the phone of
             // whoever used it before them.
             .task(id: userId) {
+                guard let userId else { return }
+                if store.isGuest { await store.signedIn(as: userId) }
                 await PushRegistrar.shared.customerSignedIn(userId: userId, session: session)
             }
             // Siri, Shortcuts and Spotlight read this customer's orders.
-            .onAppear { OrderDirectory.customerSignedIn(store, userId: userId) }
+            .onChange(of: userId, initial: true) {
+                if let userId { OrderDirectory.customerSignedIn(store, userId: userId) }
+            }
             // The widget, Live Activity and Spotlight follow the order list.
             .onChange(of: store.orders, initial: true) { syncSurfaces() }
             .onChange(of: lock.isEnabled) { syncSurfaces() }
     }
 
     private func syncSurfaces() {
+        guard userId != nil else { return }   // a guest has no orders to show
         var orders = store.orders
         #if DEBUG
         // UI tests: the demo customer has no order with a courier on the road,

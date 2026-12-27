@@ -68,6 +68,7 @@ struct CheckoutView: View {
     let working: Bool
     let onPay: () -> Void
 
+    @State private var signingIn = false
     @State private var editingPin = false
     @State private var editingNotes = false
     @State private var editingPhone = false
@@ -129,6 +130,10 @@ struct CheckoutView: View {
         // that never happens.
         .onChange(of: selected.id) { _, _ in
             if selected.pickupEtaMinutes == nil { scheduledPickup = nil }
+        }
+        .sheet(isPresented: $signingIn) {
+            SignInSheet(title: "Sign in to book",
+                        reason: "So we know whose bag it is and can tell you where it's got to. Everything you picked stays as it is.")
         }
         .sheet(isPresented: $editingPin) {
             // On the pin they already set (owner, 2026-11-22: "This pin isn't
@@ -268,7 +273,7 @@ struct CheckoutView: View {
                 title: store.profile?.formattedPhone ?? "Add a phone number",
                 detail: store.profile?.phone == nil ? "So the courier can reach you at the door" : nil,
                 detailTint: Theme.muted
-            ) { editingPhone = true }
+            ) { if store.isGuest { signingIn = true } else { editingPhone = true } }
         }
     }
 
@@ -684,12 +689,12 @@ struct CheckoutView: View {
         return TotalBar(
             amount: empty ? nil : totalCents.asMoney,
             note: "Total · \(paymentRowTitle)",
-            action: empty ? "Choose what you're sending" : "Place order",
+            action: empty ? "Choose what you're sending" : store.isGuest ? "Sign in to book" : "Place order",
             busy: working,
             enabled: cleaner != nil,
             accessibilityText: buttonLabel
         ) {
-            if empty { choosingItems = true } else { onPay() }
+            if empty { choosingItems = true } else if store.isGuest { signingIn = true } else { onPay() }
         }
         .padding(.top, 8)
         .background(Theme.canvas.opacity(0.94))
@@ -697,6 +702,7 @@ struct CheckoutView: View {
 
     private var buttonLabel: String {
         if carriesCleaning && lines.isEmpty { return "Choose what you're sending" }
+        if store.isGuest { return "Sign in to book · \(totalCents.asMoney)" }
         return "Place Order · \(totalCents.asMoney)"
     }
 

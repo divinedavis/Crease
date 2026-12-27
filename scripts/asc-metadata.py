@@ -80,8 +80,11 @@ Wash and fold is priced by the pound with a shop minimum; dry cleaning is priced
 REVIEW_NOTES = """WHAT THE APP DOES
 Crease is a laundry and dry-cleaning pickup and delivery service in Brooklyn, NY. A courier collects a bag from the customer's door, takes it to a partner cleaner, and a second courier returns it a couple of days later.
 
+NO ACCOUNT NEEDED TO LOOK AROUND (GUIDELINE 5.1.1(v))
+Tap "Browse without an account" on the first screen. Every service, the courier prices, the shop's own price list and the complete bill at Checkout are open to anyone. An account is asked for only at the button that places the order ("Sign in to book"), and for the customer's own orders and saved places.
+
 DEMO ACCOUNT
-Sign in with "Continue with email" on the first screen and use the account above. (Apple and Google sign-in also work, but the email account is the one seeded with data — it already has a saved Brooklyn address and past orders.)
+To place an order, sign in with "Continue with email" on the first screen and use the account above. (Apple and Google sign-in also work, but the email account is the one seeded with data — it already has a saved Brooklyn address and past orders.)
 
 SERVICE AREA — IMPORTANT FOR TESTING
 Pickups are only offered within three miles of our partner cleaner at 909 Fulton Street, Brooklyn, NY 11238. An address outside that radius is correctly refused, so please use a Brooklyn address when testing, for example:

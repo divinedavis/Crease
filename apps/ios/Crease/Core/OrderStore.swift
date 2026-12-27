@@ -25,7 +25,10 @@ final class OrderStore: ObservableObject {
 
     private let client: SupabaseClient
     /// Whose orders these are; keys the on-disk cache.
-    private let userId: UUID?
+    @Published private var userId: UUID?
+    /// Nobody is signed in: shops and prices load, anything of a customer's
+    /// own does not exist and is not asked for.
+    var isGuest: Bool { userId == nil }
     private var channel: RealtimeChannelV2?
     /// The one task listening to both tables, and the refetch it has queued.
     private var watcher: Task<Void, Never>?
@@ -45,6 +48,14 @@ final class OrderStore: ObservableObject {
             cleaners = cached.cleaners
             addresses = cached.addresses
         }
+    }
+
+    /// A guest signed in, mid-booking or not. Everything they had on screen
+    /// stays; their own orders and places join it.
+    func signedIn(as id: UUID) async {
+        userId = id
+        await loadAll()
+        await startWatching()
     }
 
     private func saveCache() {
@@ -103,6 +114,7 @@ final class OrderStore: ObservableObject {
     }
 
     private func fetchOrders() async {
+        guard !isGuest else { return }
         do {
             async let open: [Order] = client
                 .from("orders")
@@ -144,6 +156,7 @@ final class OrderStore: ObservableObject {
     }
 
     func loadAddresses() async {
+        guard !isGuest else { return }
         addresses = (try? await client
             .from("addresses")
             .select("id, label, line1, line2, city, state, postal_code, access_notes, lat, lng")
@@ -166,6 +179,7 @@ final class OrderStore: ObservableObject {
     /// that the server actually returned is still authoritative: it is what
     /// signing out looks like.
     func loadProfile() async {
+        guard !isGuest else { return }
         do {
             let rows: [Profile] = try await client
                 .from("profiles")
@@ -677,7 +691,7 @@ final class OrderStore: ObservableObject {
     /// A tracking screen that only refreshes on pull is a tracking screen
     /// people refresh compulsively. RLS still filters what arrives.
     func startWatching() async {
-        guard channel == nil else { return }
+        guard !isGuest, channel == nil else { return }
         let ch = client.realtimeV2.channel("customer-orders")
         let changes = ch.postgresChange(AnyAction.self, schema: "public", table: "orders")
         let legChanges = ch.postgresChange(AnyAction.self, schema: "public", table: "delivery_legs")

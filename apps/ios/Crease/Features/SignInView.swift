@@ -7,7 +7,7 @@ import SwiftUI
 /// Laid out the way people already expect a phone sign-in to look: the mark
 /// centred, the choices at the bottom under the thumb, and no fields at all.
 ///
-/// Three choices, and nothing that sends anyone to their inbox — no
+/// Browse first, or three ways in, and nothing that sends anyone to their inbox — no
 /// confirmation link and no emailed code. A mail round trip between someone and
 /// their first order loses a real share of them, and an emailed six-digit code
 /// is barely better than the confirmation link it replaces: it is still a trip
@@ -22,11 +22,7 @@ import SwiftUI
 struct SignInView: View {
     @EnvironmentObject private var session: Session
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var busy = false
-    @State private var currentNonce = ""
-    @State private var showEmailAuth = false
 
     var body: some View {
         // A warm top half that says what Crease is in three numbers, and the
@@ -48,12 +44,6 @@ struct SignInView: View {
                 Theme.canvas
             }
             .ignoresSafeArea()
-        }
-        .overlay { if busy { ProgressView().controlSize(.large) } }
-        .sheet(isPresented: $showEmailAuth) {
-            EmailAuthSheet()
-                .environmentObject(session)
-                .presentationCornerRadius(28)
         }
     }
 
@@ -113,7 +103,8 @@ struct SignInView: View {
     /// The sign-in doors on a sheet that overlaps the hero.
     private var doors: some View {
         VStack(spacing: 0) {
-            buttons
+            browse
+            SignInButtons()
             Text("*At select shops. Dry cleaning takes about 2 days.")
                 .font(.app(.caption))
                 .foregroundStyle(Theme.muted)
@@ -150,8 +141,31 @@ struct SignInView: View {
         .accessibilityLabel(spoken)
     }
 
-    /// The three sign-in doors and the no-inbox line under them.
-    var buttons: some View {
+    /// The fourth door is no door at all: services and prices are open to
+    /// anyone, and an account is asked for only at checkout.
+    private var browse: some View {
+        Button { session.browse() } label: {
+            Text("Browse without an account")
+                .font(.app(.body).weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("See services and prices. You sign in only to place an order.")
+    }
+}
+
+/// The three sign-in doors and the no-inbox line under them. On the sign-in
+/// screen, and in the sheet checkout raises for someone browsing.
+struct SignInButtons: View {
+    @EnvironmentObject private var session: Session
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var busy = false
+    @State private var currentNonce = ""
+    @State private var showEmailAuth = false
+
+    var body: some View {
         VStack(spacing: 12) {
             SignInWithAppleButton(.continue) { request in
                 let nonce = Self.randomNonce()
@@ -230,6 +244,12 @@ struct SignInView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
+        }
+        .overlay { if busy { ProgressView().controlSize(.large) } }
+        .sheet(isPresented: $showEmailAuth) {
+            EmailAuthSheet()
+                .environmentObject(session)
+                .presentationCornerRadius(28)
         }
     }
 

@@ -54,6 +54,7 @@ final class SystemSurfacesUITests: XCTestCase {
     }
 
     func testTheTripShowsInTheDynamicIslandAndOnTheLockScreen() {
+        takeEveryCardDown()
         _ = launchOnTheRoad()
         XCUIDevice.shared.press(.home)
         // Compact island: "Return" leading, the step ("4/4") trailing, whose
@@ -76,6 +77,17 @@ final class SystemSurfacesUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
     }
 
+    /// Signed out, no card stays. Also how a card left by an earlier test is
+    /// kept from sitting on top of this one's.
+    private func takeEveryCardDown() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestSignedOut"]
+        app.launch()
+        sleep(4)
+        XCUIDevice.shared.press(.home)
+        app.terminate()
+    }
+
     /// The Lock Screen, by a simulator-only private selector; false if gone.
     private func showLockScreen() -> Bool {
         let lock = NSSelectorFromString("pressLockButton")
@@ -96,11 +108,14 @@ final class SystemSurfacesUITests: XCTestCase {
             ("in_transit_to_customer", "at_dropoff", "Your driver is outside"),
             ("delivered", "delivered", "Delivered"),
         ]
+        takeEveryCardDown()
         for card in cards {
             let app = launchOnTheRoad(["-uiTestTripStatus", card.status, "-uiTestTripLeg", card.leg])
             XCUIDevice.shared.press(.home)
             guard showLockScreen() else { throw XCTSkip("no lock button on this simulator") }
-            XCTAssertTrue(onSpringboard("label CONTAINS '\(card.title)'").waitForExistence(timeout: 10), card.title)
+            let shown = onSpringboard("label CONTAINS '\(card.title)'").waitForExistence(timeout: 10)
+            if !shown { shot("missing-\(card.status)") }
+            XCTAssertTrue(shown, card.title)
             let allow = springboard.buttons["Allow"]
             if allow.exists { allow.tap() }
             if card.status == "ready" {
@@ -121,13 +136,8 @@ final class SystemSurfacesUITests: XCTestCase {
             app.terminate()
         }
         // "Delivered" stays 15 minutes; signed out, every card goes.
-        let app = XCUIApplication()
-        app.launchArguments = ["-uiTestSignedOut"]
-        app.launch()
-        sleep(3)
-        XCUIDevice.shared.press(.home)
+        takeEveryCardDown()
         XCTAssertFalse(onSpringboard("label CONTAINS 'Delivered'").exists, "signing out takes the cards down")
-        app.terminate()
     }
 
     /// The current-order widget is offered in the gallery and, once placed,

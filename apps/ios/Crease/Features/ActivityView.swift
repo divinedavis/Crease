@@ -19,7 +19,9 @@ struct ActivityView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     header("Upcoming")
-                    if store.isLoading && store.orders.isEmpty {
+                    if store.isGuest {
+                        SignInCard(title: "Your orders show up here", detail: "Sign in to follow a pickup or book one again.", art: .calendar)
+                    } else if store.isLoading && store.orders.isEmpty {
                         skeleton
                     } else if lists.active.isEmpty {
                         noUpcoming

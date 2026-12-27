@@ -116,6 +116,7 @@
 		CC5F2BB03CF57E03EB49FB4E /* OrderPhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2F93E0893498CAA056A8784 /* OrderPhoto.swift */; };
 		CE3DA935F82E416A86E57774 /* BookPickupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C57D978D1F2305CEEC98E55E /* BookPickupView.swift */; };
 		CEE6B9B33597679699A378CD /* OrderSurfaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39907C3E7F7B9831D2247304 /* OrderSurfaces.swift */; };
+		D2EF1B058A20610923DA47BF /* SignInPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 235AC484DE1692AFB540AB41 /* SignInPrompt.swift */; };
 		D388CD10EE6F4E941ADD3BC1 /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96C6E03832EC16E4C2D5EE2C /* AppLock.swift */; };
 		D6FE1BE78DD4393D679E7FD5 /* WheelSchedulePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E72215685767DBF87D039C4 /* WheelSchedulePicker.swift */; };
 		D767BC427152C725AF8B1F42 /* SoftUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F91719BB5E4B95F40ACF5E7 /* SoftUI.swift */; };
@@ -198,6 +199,7 @@
 		1E67D04CA816739B72F1F413 /* PinAddressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinAddressTests.swift; sourceTree = "<group>"; };
 		1F4BF4DF619FE9D9778952DE /* RouteSmoothingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteSmoothingTests.swift; sourceTree = "<group>"; };
 		20626FB0C28E7FF8ADB432A4 /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
+		235AC484DE1692AFB540AB41 /* SignInPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInPrompt.swift; sourceTree = "<group>"; };
 		23DEF78BABADCAC70A5B8AD6 /* OrderTicket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderTicket.swift; sourceTree = "<group>"; };
 		24C303CEA2F82DB84B133E50 /* CreaseWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreaseWidgetsBundle.swift; sourceTree = "<group>"; };
 		279324D013D034F3598EEE41 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -309,7 +311,7 @@
 		FB1FD7AD1E8FEE39E43FBC96 /* OrderLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderLiveActivityWidget.swift; sourceTree = "<group>"; };
 		FE5D89EA307BE86DBAC83FC5 /* RouteComet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteComet.swift; sourceTree = "<group>"; };
 		FE9754ABB76DF4702653DFCE /* CleanerPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerPickerView.swift; sourceTree = "<group>"; };
-		"TEMP_4228BCF2-026C-4A8D-8A9E-7CD62B884394" /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
+		"TEMP_E7045368-6B54-4B17-B0CA-41AA72946222" /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -404,6 +406,7 @@
 				B63086CE9348B303D93E9AA9 /* OrderTicketView.swift */,
 				F44E2D932E82FFF02FB60B57 /* ScheduleReturnView.swift */,
 				B4334D81887D585EA6922DFB /* ServicesView.swift */,
+				235AC484DE1692AFB540AB41 /* SignInPrompt.swift */,
 				08676723DF8AA03131E96937 /* SignInView.swift */,
 				2E7D1D43676B3ADE591846FB /* SplashView.swift */,
 				8E68974C6D392F38A7A3004E /* Pickup */,
@@ -563,10 +566,10 @@
 			path = CreaseTests;
 			sourceTree = "<group>";
 		};
-		"TEMP_96865D22-E198-4103-BE2D-9B248130E1CE" /* ios */ = {
+		"TEMP_A1B068AD-3703-4994-8854-3ACF3AB5580D" /* ios */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_4228BCF2-026C-4A8D-8A9E-7CD62B884394" /* Secrets.xcconfig */,
+				"TEMP_E7045368-6B54-4B17-B0CA-41AA72946222" /* Secrets.xcconfig */,
 			);
 			path = ios;
 			sourceTree = "<group>";
@@ -842,6 +845,7 @@
 				1FE0DB3420D993E2657D63B1 /* ServicePricing.swift in Sources */,
 				B8D4688489F481671044D6AB /* ServicesView.swift in Sources */,
 				65248D63B9B13189C67F76B9 /* Session.swift in Sources */,
+				D2EF1B058A20610923DA47BF /* SignInPrompt.swift in Sources */,
 				8720FC51070189C85F80B303 /* SignInView.swift in Sources */,
 				0F9E515F0383A942E015BA45 /* SmartTools.swift in Sources */,
 				D767BC427152C725AF8B1F42 /* SoftUI.swift in Sources */,
@@ -991,7 +995,7 @@
 		};
 		2859B3B9433124CC0F7950A9 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_4228BCF2-026C-4A8D-8A9E-7CD62B884394" /* Secrets.xcconfig */;
+			baseConfigurationReference = "TEMP_E7045368-6B54-4B17-B0CA-41AA72946222" /* Secrets.xcconfig */;
 			buildSettings = {
 				APS_ENVIRONMENT = production;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -1203,7 +1207,7 @@
 		};
 		E0B41F7DB392C54D821103B7 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_4228BCF2-026C-4A8D-8A9E-7CD62B884394" /* Secrets.xcconfig */;
+			baseConfigurationReference = "TEMP_E7045368-6B54-4B17-B0CA-41AA72946222" /* Secrets.xcconfig */;
 			buildSettings = {
 				APS_ENVIRONMENT = development;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;

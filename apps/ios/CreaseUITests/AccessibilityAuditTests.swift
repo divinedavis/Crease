@@ -165,6 +165,29 @@ final class AccessibilityAuditTests: XCTestCase {
         audit("Email sign-up", app)
     }
 
+    /// What someone sees before they have an account.
+    func testGuestScreens() {
+        let app = launch(signedIn: false)
+        let browse = app.buttons["Browse without an account"]
+        XCTAssertTrue(browse.waitForExistence(timeout: 15))
+        sleep(3)   // the splash lifts away
+        browse.tap()
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["Activity"].tap()
+        XCTAssertTrue(app.staticTexts["Your orders show up here"].waitForExistence(timeout: 5))
+        sleep(1)
+        audit("Guest activity", app)
+        app.tabBars.buttons["Account"].tap()
+        let signIn = app.buttons["Sign in or create an account"]
+        XCTAssertTrue(signIn.waitForExistence(timeout: 5))
+        sleep(1)
+        audit("Guest account", app)
+        signIn.tap()
+        XCTAssertTrue(app.buttons["Not now"].waitForExistence(timeout: 5))
+        sleep(1)
+        audit("Sign-in sheet", app)
+    }
+
     /// The order list, then every order on it (each status draws its own
     /// journey and price block).
     func testOrderListAndEveryOrder() {

@@ -1480,6 +1480,80 @@ final class CreaseUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Confirm pickup point"].exists)
     }
 
+    /// Apple rejected 1.0 under 5.1.1(v) (2026-12-26): services and prices must
+    /// be open to anyone. A guest sees them all, fills a bag, reads the whole
+    /// bill, and meets sign-in only at the button that places the order.
+    func testAGuestSeesServicesAndPricesAndSignsInOnlyToBook() {
+        let app = launch(signedIn: false)
+        let browse = app.buttons["Browse without an account"]
+        XCTAssertTrue(browse.waitForExistence(timeout: 15), "the first screen offers a way in without an account")
+        XCTAssertLessThanOrEqual(browse.frame.maxY, app.windows.firstMatch.frame.maxY, "and it is on screen without scrolling")
+        sleep(2)   // the splash lifts
+        attach(app, "guest-0-sign-in")
+        browse.tap()
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 10))
+        attach(app, "guest-1-home")
+
+        app.tabBars.buttons["Services"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'From $'")).firstMatch
+            .waitForExistence(timeout: 5), "courier prices are on the Services tab")
+        attach(app, "guest-2-services")
+        app.tabBars.buttons["Activity"].tap()
+        XCTAssertTrue(app.staticTexts["Your orders show up here"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Account"].tap()
+        XCTAssertTrue(app.staticTexts["You're browsing as a guest"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Delete account"].exists, "nothing to delete")
+        attach(app, "guest-3-account")
+
+        app.tabBars.buttons["Home"].tap()
+        app.buttons["Book a pickup"].tap()
+        let field = app.textFields["Street address"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("1 Hanson Pl")
+        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Hanson'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 15))
+        result.tap()
+        let confirm = app.buttons["Confirm pickup point"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 15))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: confirm)
+        XCTAssertEqual(XCTWaiter().wait(for: [ready], timeout: 15), .completed)
+        confirm.tap()
+
+        XCTAssertTrue(pickFirstGarment(in: app), "the shop's own price list loads without an account")
+        attach(app, "guest-4-priced")
+        let proceed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Continue' AND label CONTAINS '$'")).firstMatch
+        XCTAssertTrue(proceed.waitForExistence(timeout: 15))
+        proceed.tap()
+        XCTAssertTrue(app.staticTexts["Checkout"].waitForExistence(timeout: 10))
+        let book = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sign in to book'")).firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 5), "the whole bill shows before sign-in is asked for")
+        attach(app, "guest-5-checkout")
+        book.tap()
+        XCTAssertTrue(app.buttons["Continue with email"].waitForExistence(timeout: 5))
+        attach(app, "guest-6-sign-in-to-book")
+
+        // Signing in lands back on the same bill, now with a real button.
+        guard let password = ProcessInfo.processInfo.environment["UITEST_PASSWORD"], !password.isEmpty else {
+            app.buttons["Not now"].tap()
+            XCTAssertTrue(app.staticTexts["Checkout"].waitForExistence(timeout: 5))
+            return
+        }
+        app.buttons["Continue with email"].tap()
+        let email = app.textFields["Email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        email.tap()
+        email.typeText("testcustomer@crease.local")
+        app.secureTextFields["Password"].tap()
+        app.secureTextFields["Password"].typeText(password)
+        app.buttons["Sign In"].tap()
+        let place = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Place Order'")).firstMatch
+        XCTAssertTrue(place.waitForExistence(timeout: 20), "the bag survives signing in")
+        XCTAssertTrue(app.staticTexts["Checkout"].exists)
+        sleep(2)
+        attach(app, "guest-7-signed-in")
+    }
+
     /// Quick add: words become steppers, and the photo tools are offered.
     /// Uses the shop's weighed line, the one every seeded shop sells.
     func testQuickAddFillsTheOrderFromWords() throws {
