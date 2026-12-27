@@ -8,6 +8,7 @@ import SwiftUI
 struct SignInSheet: View {
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var flow = SignInFlow()
 
     let title: String
     let reason: String
@@ -26,7 +27,7 @@ struct SignInSheet: View {
                             .foregroundStyle(Theme.muted)
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    SignInButtons()
+                    SignInButtons(flow: flow)
                 }
                 .padding(24)
             }
@@ -37,6 +38,7 @@ struct SignInSheet: View {
                 }
             }
         }
+        .hostsSignIn(flow)
         .onAppear { session.errorMessage = nil }
         .onChange(of: session.state) { _, state in
             if case .signedIn = state { dismiss() }

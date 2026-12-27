@@ -23,6 +23,7 @@ struct SignInView: View {
     @EnvironmentObject private var session: Session
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @StateObject private var flow = SignInFlow()
 
     var body: some View {
         // A warm top half that says what Crease is in three numbers, and the
@@ -45,6 +46,7 @@ struct SignInView: View {
             }
             .ignoresSafeArea()
         }
+        .hostsSignIn(flow)
     }
 
     private var page: some View {
@@ -104,7 +106,7 @@ struct SignInView: View {
     private var doors: some View {
         VStack(spacing: 0) {
             browse
-            SignInButtons()
+            SignInButtons(flow: flow)
             Text("*At select shops. Dry cleaning takes about 2 days.")
                 .font(.app(.caption))
                 .foregroundStyle(Theme.muted)
@@ -156,20 +158,53 @@ struct SignInView: View {
     }
 }
 
+/// A sign-in under way: the nonce Apple has to echo, and the email sheet.
+///
+/// Owned by the screen, never by the buttons. The buttons sit inside a
+/// ViewThatFits, which rebuilds its choice when the appearance or text size
+/// changes, and state kept there went with it: the email sheet dropped back to
+/// "Sign in" under someone filling in the sign-up form (caught by the
+/// accessibility audit, 2026-12-27).
+@MainActor
+final class SignInFlow: ObservableObject {
+    @Published var busy = false
+    @Published var showEmailAuth = false
+    var nonce = ""
+}
+
+extension View {
+    /// The spinner and the email sheet for `SignInButtons`, on the screen that
+    /// owns the flow.
+    func hostsSignIn(_ flow: SignInFlow) -> some View { modifier(SignInHost(flow: flow)) }
+}
+
+private struct SignInHost: ViewModifier {
+    @EnvironmentObject private var session: Session
+    @ObservedObject var flow: SignInFlow
+
+    func body(content: Content) -> some View {
+        content
+            .overlay { if flow.busy { ProgressView().controlSize(.large) } }
+            .sheet(isPresented: $flow.showEmailAuth) {
+                EmailAuthSheet()
+                    .environmentObject(session)
+                    .presentationCornerRadius(28)
+            }
+    }
+}
+
 /// The three sign-in doors and the no-inbox line under them. On the sign-in
 /// screen, and in the sheet checkout raises for someone browsing.
 struct SignInButtons: View {
     @EnvironmentObject private var session: Session
     @Environment(\.colorScheme) private var colorScheme
-    @State private var busy = false
-    @State private var currentNonce = ""
-    @State private var showEmailAuth = false
+    @ObservedObject var flow: SignInFlow
 
     var body: some View {
         VStack(spacing: 12) {
             SignInWithAppleButton(.continue) { request in
                 let nonce = Self.randomNonce()
-                currentNonce = nonce
+                flow.nonce = nonce
                 request.requestedScopes = [.fullName, .email]
                 request.nonce = Self.sha256(nonce)
             } onCompletion: { result in
@@ -181,9 +216,9 @@ struct SignInButtons: View {
 
             Button {
                 Task {
-                    busy = true
+                    flow.busy = true
                     await session.signInWithGoogle()
-                    busy = false
+                    flow.busy = false
                 }
             } label: {
                 HStack(spacing: 10) {
@@ -207,7 +242,7 @@ struct SignInButtons: View {
 
             Button {
                 session.errorMessage = nil
-                showEmailAuth = true
+                flow.showEmailAuth = true
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "envelope.fill")
@@ -245,12 +280,6 @@ struct SignInButtons: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
         }
-        .overlay { if busy { ProgressView().controlSize(.large) } }
-        .sheet(isPresented: $showEmailAuth) {
-            EmailAuthSheet()
-                .environmentObject(session)
-                .presentationCornerRadius(28)
-        }
     }
 
     private func handleApple(_ result: Result<ASAuthorization, Error>) {
@@ -284,9 +313,9 @@ struct SignInButtons: View {
         }
 
         Task {
-            busy = true
-            await session.signInWithApple(idToken: token, nonce: currentNonce)
-            busy = false
+            flow.busy = true
+            await session.signInWithApple(idToken: token, nonce: flow.nonce)
+            flow.busy = false
         }
     }
 

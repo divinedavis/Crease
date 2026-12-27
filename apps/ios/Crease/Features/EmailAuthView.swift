@@ -74,7 +74,7 @@ struct EmailAuthSheet: View {
 
                     Text(mode == .signIn ? "Welcome back." : "Let's get started.")
                         .font(.app(.subheadline))
-                        .foregroundStyle(ink.opacity(0.55))
+                        .foregroundStyle(Theme.muted)
                         .padding(.bottom, 8)
                         .contentTransition(.opacity)
 
@@ -89,7 +89,7 @@ struct EmailAuthSheet: View {
 
                     Text("Laundry and dry cleaning, picked up from your door and brought back.")
                         .font(.app(.subheadline))
-                        .foregroundStyle(ink.opacity(0.55))
+                        .foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 28)
 
@@ -277,7 +277,7 @@ private struct UnderlinedField: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.app(.footnote).weight(.medium))
-                .foregroundStyle(focused == field ? ink : ink.opacity(0.55))
+                .foregroundStyle(focused == field ? ink : Theme.muted)
                 .animation(.easeInOut(duration: 0.15), value: focused)
             TextField("", text: $text)
                 .focused($focused, equals: field)
@@ -321,7 +321,7 @@ private struct UnderlinedSecureField: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.app(.footnote).weight(.medium))
-                .foregroundStyle(focused == field ? ink : ink.opacity(0.55))
+                .foregroundStyle(focused == field ? ink : Theme.muted)
                 .animation(.easeInOut(duration: 0.15), value: focused)
             SecureField("", text: $text)
                 .focused($focused, equals: field)

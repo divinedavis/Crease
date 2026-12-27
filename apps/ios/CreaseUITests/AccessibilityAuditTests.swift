@@ -161,8 +161,15 @@ final class AccessibilityAuditTests: XCTestCase {
         audit("Email sign-in", app)
         app.buttons["Don't have an account? Sign up"].tap()
         XCTAssertTrue(app.textFields["Full name"].waitForExistence(timeout: 5))
-        sleep(1)   // the mode switch animates its text
+        // The switch crossfades its text; audit the finished screen.
+        XCTAssertTrue(app.buttons["Already have an account? Sign in"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Don't have an account? Sign up"].waitForNonExistence(timeout: 5))
+        sleep(2)
         audit("Email sign-up", app)
+        // audit() went light and dark. The form must still be the sign-up form:
+        // it once fell back to sign-in, losing what had been typed (2026-12-27).
+        XCTAssertTrue(app.textFields["Full name"].exists, "changing appearance must not reset the form")
+        XCTAssertFalse(app.buttons["Don't have an account? Sign up"].exists)
     }
 
     /// What someone sees before they have an account.
