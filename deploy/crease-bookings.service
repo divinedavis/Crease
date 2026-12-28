@@ -1,0 +1,21 @@
+[Unit]
+Description=Email new pickup requests from creasenyc.com
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=crease
+Group=crease
+Type=oneshot
+# systemd reads both files as root before dropping to the service user.
+EnvironmentFile=/opt/crease/services/dispatch/.env
+EnvironmentFile=/etc/uptime-watch.env
+ExecStart=/usr/bin/python3 -I /opt/crease/scripts/booking_alerts.py
+MemoryMax=96M
+TimeoutStartSec=55
+StandardOutput=append:/var/log/crease/bookings.log
+StandardError=append:/var/log/crease/bookings.log
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true

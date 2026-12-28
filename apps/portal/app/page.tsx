@@ -5,6 +5,7 @@ import { BOARD, money, statusLabel, statusTone } from '@/lib/status';
 import { isPastDue } from '@/lib/ready';
 import { LiveRefresh } from './live-refresh';
 import { signOut } from './actions';
+import { WebBookings, type WebBooking } from './web-bookings';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +37,16 @@ export default async function QueuePage() {
     .in('cleaner_id', cleanerIds.length ? cleanerIds : ['00000000-0000-0000-0000-000000000000'])
     .not('status', 'in', '(delivered,cancelled)')
     .order('created_at', { ascending: true });
+
+  // Pickups asked for on creasenyc.com and not settled yet. RLS shows staff
+  // their own shop's only (0041).
+  const { data: bookings } = await db
+    .from('pickup_requests')
+    .select('id, created_at, name, phone, address, address_notes, service_tier, items_note, preferred_when, status')
+    .in('cleaner_id', cleanerIds.length ? cleanerIds : ['00000000-0000-0000-0000-000000000000'])
+    .in('status', ['new', 'contacted'])
+    .order('created_at', { ascending: true })
+    .limit(50);
 
   const rows = orders ?? [];
   const shopName = (staff.staff[0]?.cleaners as any)?.name ?? 'Your shop';
@@ -150,6 +161,8 @@ export default async function QueuePage() {
           This account is not linked to a shop yet. Contact your Crease account manager.
         </div>
       )}
+
+      {!!bookings?.length && <WebBookings rows={bookings as WebBooking[]} />}
 
       {cleanerIds.length > 0 && (
         <div className="stats">

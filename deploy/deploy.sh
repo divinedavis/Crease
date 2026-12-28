@@ -299,9 +299,10 @@ echo "==> systemd"
 # parked for the sweep to release. Without the timer running, nothing retries.
 scp -q deploy/crease-dispatch.service deploy/crease-portal.service deploy/crease-web.service \
       deploy/crease-sweep.service deploy/crease-sweep.timer \
+      deploy/crease-bookings.service deploy/crease-bookings.timer \
       deploy/crease-purge.service deploy/crease-purge.timer "$HOST:/etc/systemd/system/"
 ssh "$HOST" 'systemctl daemon-reload && systemctl enable --now crease-dispatch crease-portal crease-web && systemctl restart crease-dispatch crease-portal crease-web'
-ssh "$HOST" 'systemctl enable --now crease-sweep.timer crease-purge.timer'
+ssh "$HOST" 'systemctl enable --now crease-sweep.timer crease-purge.timer crease-bookings.timer'
 # The retention job ran from /etc/cron.d as root — the last thing still doing so
 # after the move to an unprivileged service user. The timer above replaces it on
 # the same weekly schedule; remove the cron entry so they can't both fire.

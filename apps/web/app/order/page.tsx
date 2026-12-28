@@ -1,3 +1,4 @@
+import { appStoreUrl } from '@/lib/app-store';
 import { OrderForm } from './order-form';
 
 export const metadata = { title: 'Book a pickup — Crease: Laundry & Dry Cleaning' };
@@ -36,6 +37,8 @@ export default async function OrderPage({
     return (Array.isArray(v) ? v[0] : v) ?? '';
   };
 
+  const storeUrl = await appStoreUrl();
+
   return (
     <>
       <header className="wrap">
@@ -57,6 +60,11 @@ export default async function OrderPage({
               driver collects, and you are charged $2.00 a pound for what the bag actually weighs —
               you approve the total before anything is charged.
             </p>
+            {storeUrl && (
+              <p className="fine" style={{ marginBottom: 16 }}>
+                On an iPhone? <a href={storeUrl}>Get the app</a> to book, pay and track it yourself.
+              </p>
+            )}
             <OrderForm
               initialTier={one('tier')}
               initialService={one('service')}

@@ -1,16 +1,7 @@
 import { CORE_AREAS, EDGE_AREAS, HEADLINE_AREAS, slugFor } from '@/lib/neighborhoods';
+import { APP_ID, appStoreUrl } from '@/lib/app-store';
 import { homeJsonLd, PER_POUND_LABEL } from '@/lib/pricing';
 import { QuoteBox } from './quote-box';
-
-/**
- * The App Store link, when there is one.
- *
- * There is not, yet: the app is on TestFlight and itunes.apple.com/lookup for
- * 6797080792 returns nothing. Linking to a store page that 404s is worse than
- * pointing somebody at the thing that does work, so the QR goes to /order and
- * the badge appears only when CREASE_APP_STORE_URL is set.
- */
-const APP_STORE_URL = process.env.CREASE_APP_STORE_URL ?? null;
 
 // Laundry first, and only laundry. Dry cleaning is a per-garment price list
 // every shop keeps differently; wash & fold is one rate anybody can quote from
@@ -23,6 +14,11 @@ const SERVICES: Array<{ emoji: string; name: string; note: string; href: string 
   { emoji: '📦', name: 'Return only', note: "It's at the shop — bring it home", href: '/order?tier=return_only' },
   { emoji: '👔', name: 'Dry cleaning', note: 'Coming next', href: null },
 ];
+
+/** Safari's own "open in the App Store" bar, only once there is a listing. */
+export async function generateMetadata() {
+  return (await appStoreUrl()) ? { itunes: { appId: APP_ID } } : {};
+}
 
 export default async function Home({
   searchParams,
@@ -43,6 +39,7 @@ export default async function Home({
     redirect(`/api/owner?owner=${encodeURIComponent(value)}`);
   }
   const ownerSet = params.owner_set;
+  const storeUrl = await appStoreUrl();
 
   return (
     <>
@@ -88,6 +85,11 @@ export default async function Home({
               neighborhoods</a>. Check your address and we&rsquo;ll tell you either way.
             </p>
             <QuoteBox />
+            {storeUrl && (
+              <p style={{ marginTop: 18 }}>
+                <a className="store" href={storeUrl}>Get the iPhone app</a>
+              </p>
+            )}
           </div>
 
           <div id="services">
@@ -214,12 +216,12 @@ export default async function Home({
           <div className="two">
             <div className="qr">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/assets/qr-order.svg" alt="QR code linking to creasenyc.com/order" />
+              <img src="/assets/qr-app.svg" alt="QR code linking to creasenyc.com/app" />
               <div>
-                <h3>{APP_STORE_URL ? 'Download the Crease app' : 'Order from your phone'}</h3>
+                <h3>{storeUrl ? 'Get the Crease app' : 'Order from your phone'}</h3>
                 <p>
-                  {APP_STORE_URL
-                    ? 'Scan to download'
+                  {storeUrl
+                    ? 'Scan with your iPhone to book, pay and track both trips. Other phones open the booking form.'
                     : 'Scan to book a pickup. The iPhone app is coming to the App Store.'}
                 </p>
               </div>

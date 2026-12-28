@@ -13,7 +13,8 @@ import {
 import { config } from './config.js';
 import { courierCapDecision, reachedCarrier } from './courierCaps.js';
 import { bagManifest } from './manifest.js';
-import { cardFeeCents, deliveryFeeCents, fundsSecuredCents } from './pricing.js';
+import { moneyRefusal } from './moneyGate.js';
+import { cardFeeCents, fundsSecuredCents } from './pricing.js';
 import { DEFAULT_TURNAROUND_HOURS, longestTurnaroundHours, readyAtFrom } from './ready.js';
 import { parseWindow } from './windows.js';
 import { withinServiceArea } from './serviceArea.js';
@@ -233,39 +234,8 @@ export class OrderService {
       .eq('order_id', orderId)
       .eq('kind', 'primary')
       .maybeSingle();
-    if (!payment || !['authorized', 'captured'].includes(payment.status)) {
-      throw new Error(
-        `order ${order.short_code} has no held funds (payment status '${payment?.status ?? 'none'}') — refusing to dispatch a courier`,
-      );
-    }
-
-    // The return leg goes out after intake, and intake is what captures (the
-    // portal settles before it can mark ready; a return-only order is settled
-    // by its confirm step). A hold that was never captured at this point means
-    // the bill was never settled — an approval still pending, a settle that
-    // failed — and a courier bringing the clothes home would hand over goods
-    // nobody has paid for. Only money actually taken releases leg 2.
-    if (leg === 'return' && payment.status !== 'captured') {
-      throw new Error(
-        `order ${order.short_code} has not been captured (payment status '${payment.status}') — refusing to dispatch the return`,
-      );
-    }
-
-    // Held funds are not the same as enough of them. The fee is priced once,
-    // when the intent is created, from whatever tier the order carried at that
-    // moment — and service_tier stays customer-writable while the order is a
-    // draft. So paying as pickup_only and then flipping the row to round_trip
-    // buys a second courier leg for nothing, and the status gate above waves it
-    // through because the payment really is captured. Re-check the price of the
-    // tier being dispatched against the money actually secured — the hold while
-    // the row is 'authorized', the capture once intake has taken it.
-    const paidCents = fundsSecuredCents(payment);
-    const tierPriceCents = deliveryFeeCents(tier);
-    if (tierPriceCents > paidCents) {
-      throw new Error(
-        `order ${order.short_code} is ${tier} (${tierPriceCents}c) but only ${paidCents}c was taken — refusing to dispatch until it is repriced`,
-      );
-    }
+    const refusal = moneyRefusal(order, leg, payment);
+    if (refusal) throw new Error(refusal);
 
     // The 3-mile rule again, below every caller. payment-intent checks it and
     // freezes the address it checked onto the order; loadOrder hands that copy
@@ -539,8 +509,10 @@ export class OrderService {
     const courierSpend =
       (priorLegs ?? []).filter(reachedCarrier).reduce((n, l) => n + (l.fee_cents ?? 0), 0) +
       (best.quote.feeCents ?? 0);
+    const paidCents = payment ? fundsSecuredCents(payment) : 0;
     const netCents = paidCents - courierSpend - cardFeeCents(paidCents);
-    if (netCents < 0) {
+    // A simulated courier costs nothing, so there is no loss to shout about.
+    if (netCents < 0 && !simulatedOnly) {
       this.log.error(
         {
           orderId,

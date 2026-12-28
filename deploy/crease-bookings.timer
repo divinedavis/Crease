@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for new website pickup requests every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+Unit=crease-bookings.service
+
+[Install]
+WantedBy=timers.target

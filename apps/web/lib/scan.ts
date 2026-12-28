@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { appStoreUrl } from './app-store';
 import { isIOS } from './useragent';
 
 /**
@@ -21,14 +22,7 @@ import { isIOS } from './useragent';
  * no cookie and nothing for an ad-blocker to strip.
  */
 
-/**
- * The App Store link, when there is one. Same variable the home page reads —
- * see apps/web/app/page.tsx. Until it is set, an iPhone gets the web flow,
- * because a store page that 404s is worse than a form that works.
- */
-const APP_STORE_URL = process.env.CREASE_APP_STORE_URL ?? null;
-
-export type ScanSource = 'qr-register' | 'qr-window';
+export type ScanSource = 'qr-register' | 'qr-window' | 'qr-site';
 
 /**
  * Decided on the server, not in the browser: a redirect from a client
@@ -39,10 +33,13 @@ export type ScanSource = 'qr-register' | 'qr-window';
 export async function scanRedirect(source: ScanSource, fallback: string): Promise<never> {
   const ua = (await headers()).get('user-agent') ?? '';
 
-  if (APP_STORE_URL && isIOS(ua)) {
+  // Until the app is on sale an iPhone gets the web flow: a store page that
+  // 404s is worse than a form that works.
+  const store = isIOS(ua) ? await appStoreUrl() : null;
+  if (store) {
     // No `src` to append: the App Store swallows unknown query params, and
     // the hop through this route is already in the nginx log.
-    redirect(APP_STORE_URL);
+    redirect(store);
   }
 
   const join = fallback.includes('?') ? '&' : '?';

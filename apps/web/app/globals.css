@@ -96,6 +96,11 @@
     font: inherit; color: var(--ink); background: var(--card);
     border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
   }
+  /* The address box draws its own frame (.field); the input inside it must not
+     draw a second one. Repeats the :not()s to outrank the rule above. */
+  .check .field input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]) {
+    background: transparent; border: 0; border-radius: 0; padding: 15px 0; outline: none;
+  }
   .check input:focus-visible, .check select:focus-visible, .check textarea:focus-visible {
     outline: 2px solid var(--green); outline-offset: 1px;
   }
@@ -192,6 +197,7 @@
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   @media (max-width: 860px) { .two, .tiles { grid-template-columns: 1fr; } }
 
+  .store { display: inline-block; background: #1F705C; color: #fff; border-radius: 12px; padding: 12px 20px; font-weight: 600; text-decoration: none; }
   .qr { display: flex; align-items: center; gap: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px; }
   .qr img { width: 118px; height: 118px; background: #fff; border-radius: 10px; padding: 6px; }
   .qr h3 { font-size: 1.15rem; margin-bottom: 4px; }

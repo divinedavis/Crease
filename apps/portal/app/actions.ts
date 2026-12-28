@@ -477,3 +477,23 @@ export async function retryPickupCourier(orderId: string) {
   revalidatePath(`/orders/${orderId}`);
   return { ok: true };
 }
+
+/** Move a website booking along. Only for the shop it was addressed to. */
+export async function setBookingStatus(id: string, status: string): Promise<{ error?: string }> {
+  if (!['contacted', 'booked', 'declined'].includes(status)) return { error: 'Pick one of the buttons.' };
+  const db = await supabaseServer();
+  const cleanerIds = await staffCleanerIds(db);
+  if (cleanerIds.length === 0) return { error: 'This account is not linked to a shop.' };
+  const { data, error } = await db
+    .from('pickup_requests')
+    .update({ status })
+    .eq('id', id)
+    .in('cleaner_id', cleanerIds)
+    .select('id');
+  if (error || !data?.length) {
+    console.error('[portal] booking status update failed', { id, status, error });
+    return { error: 'Could not save that. Refresh and try again.' };
+  }
+  revalidatePath('/');
+  return {};
+}
