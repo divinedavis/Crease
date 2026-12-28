@@ -69,9 +69,19 @@ def api(method: str, query: str, body: dict | None = None):
     return json.loads(raw) if raw else None
 
 
+def sender(user: str) -> str:
+    """Its own address on the shared alerts mailbox (name+crease@domain).
+
+    The owner's Gmail sends the plain alerts address straight to Trash, so a
+    booking from it would never be seen (found with a test booking 2026-12-28).
+    """
+    local, _, domain = user.partition("@")
+    return f"Crease bookings <{local}+crease@{domain}>"
+
+
 def send(subject: str, body: str) -> None:
     msg = EmailMessage()
-    msg["Subject"], msg["From"], msg["To"] = subject, os.environ["SMTP_USER"], os.environ["ALERT_TO"]
+    msg["Subject"], msg["From"], msg["To"] = subject, sender(os.environ["SMTP_USER"]), os.environ["ALERT_TO"]
     msg.set_content(body)
     host, port = os.environ["SMTP_HOST"], int(os.environ.get("SMTP_PORT") or 465)
     ctx = ssl.create_default_context()

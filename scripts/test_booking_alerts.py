@@ -47,6 +47,9 @@ class BookingAlertTests(unittest.TestCase):
         code, sent, stamped = self.fake([{**ROW, "name": "Bad"}, {**ROW, "id": "r2"}], fail=("Bad",))
         self.assertEqual((code, sent, stamped), (1, ["New pickup request: Ana"], ["id=eq.r2"]))
 
+    def test_it_does_not_come_from_the_address_gmail_throws_away(self):
+        self.assertEqual(b.sender("alerts@example.com"), "Crease bookings <alerts+crease@example.com>")
+
     def test_nothing_new_is_quiet(self):
         self.assertEqual(self.fake([]), (0, [], []))
 
