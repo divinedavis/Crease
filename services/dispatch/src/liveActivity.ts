@@ -45,6 +45,8 @@ export interface CardOrder {
   return_window_end: string | null;
   ready_at: string | null;
   shop: string;
+  pickup_spot?: { line1?: string } | null;
+  return_spot?: { line1?: string } | null;
 }
 
 const HOUR = 3600_000;
@@ -123,6 +125,11 @@ function bookedSlot(now: number, startIso: string, endIso: string | null): Slot 
   };
 }
 
+/** Where to walk to, when they chose a meeting spot over their own door. */
+function meetAt(spot: { line1?: string } | null | undefined): string | null {
+  return spot?.line1 ? `Meet at ${spot.line1}` : null;
+}
+
 /** What the card says right now, or null when there is nothing worth one. */
 export function cardFor(order: CardOrder, leg: LegStatus | undefined, now = Date.now()): CardState | null {
   const base = { finished: false, slots: [] as Slot[], booked: false };
@@ -135,11 +142,11 @@ export function cardFor(order: CardOrder, leg: LegStatus | undefined, now = Date
       // Booked with the carrier ahead of time: nobody is on the way yet.
       if (farOff(order.pickup_window_start) && !moving) return null;
       if (leg === 'at_pickup') {
-        return { ...base, leg: 'pickup', title: 'Your driver is here', detail: 'Time to hand over your bag', step: 0, stage };
+        return { ...base, leg: 'pickup', title: 'Your driver is here', detail: meetAt(order.pickup_spot) ?? 'Time to hand over your bag', step: 0, stage };
       }
       return stage < STAGE.courier_assigned
         ? { ...base, leg: 'pickup', title: 'Finding your driver', detail: 'Have your bag ready', step: 0, stage }
-        : { ...base, leg: 'pickup', title: 'Driver on the way', detail: 'Have your bag ready', step: 0, stage };
+        : { ...base, leg: 'pickup', title: 'Driver on the way', detail: meetAt(order.pickup_spot) ?? 'Have your bag ready', step: 0, stage };
     case 'in_transit_to_cleaner':
       return { ...base, leg: 'pickup', title: 'Bag picked up', detail: `On its way to ${order.shop}`, step: 0, stage: Math.max(stage, STAGE.picked_up) };
     case 'at_cleaner':
@@ -162,8 +169,8 @@ export function cardFor(order: CardOrder, leg: LegStatus | undefined, now = Date
       return { ...base, leg: 'delivery', title: 'Collecting your clothes', detail: `Your driver is headed to ${order.shop}`, step: 3, stage };
     case 'in_transit_to_customer':
       return leg === 'at_dropoff'
-        ? { ...base, leg: 'delivery', title: 'Your driver is outside', detail: 'Your clothes are at the door', step: 3, stage }
-        : { ...base, leg: 'delivery', title: 'Out for delivery', detail: 'On the way to your door', step: 3, stage: Math.max(stage, STAGE.picked_up) };
+        ? { ...base, leg: 'delivery', title: order.return_spot ? 'Your driver is here' : 'Your driver is outside', detail: meetAt(order.return_spot) ?? 'Your clothes are at the door', step: 3, stage }
+        : { ...base, leg: 'delivery', title: 'Out for delivery', detail: meetAt(order.return_spot) ?? 'On the way to your door', step: 3, stage: Math.max(stage, STAGE.picked_up) };
     case 'delivered':
       return { ...base, leg: 'delivery', title: 'Delivered', detail: 'Your clothes are home', step: 4, stage: 1, finished: true };
     default:
@@ -266,7 +273,7 @@ export class LiveActivityService {
 
   private async load(orderId: string) {
     const { data: order } = await this.db.from('orders')
-      .select('id, short_code, status, service_tier, customer_id, pickup_window_start, return_window_start, return_window_end, ready_at, cleaner:cleaners(name)')
+      .select('id, short_code, status, service_tier, customer_id, pickup_window_start, return_window_start, return_window_end, ready_at, pickup_spot, return_spot, cleaner:cleaners(name)')
       .eq('id', orderId).maybeSingle();
     if (!order) return null;
     const o = order as any;

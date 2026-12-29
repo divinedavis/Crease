@@ -12,6 +12,9 @@ struct PinConfirmView: View {
     @Environment(\.dismiss) private var dismiss
 
     let address: ResolvedAddress
+    /// The shop the bag is going to, for "cross the street and save 3 min".
+    /// Nil simply means no such tip.
+    let shop: CLLocationCoordinate2D?
     /// Open on where the customer is standing rather than on the address.
     ///
     /// Edit Pin at checkout is "send the driver to me", and a saved address can
@@ -42,15 +45,26 @@ struct PinConfirmView: View {
     /// The pin's ground ring, pulsing while the map is still.
     @State private var pulse = false
     @State private var zoomedIn = false
+    /// A quicker place to meet, for where the pin was when it settled.
+    @State private var tip: MeetingTip?
+    /// Whether the pin has been moved to it. The door it belongs to is `home`.
+    @State private var meetingThere = false
+    @State private var home: ResolvedAddress?
+    /// A spot chosen on an earlier visit to this screen, until the pin moves.
+    @State private var keptSpot: MeetingSpot?
+    @State private var routeOnScreen: [CGPoint] = []
+    @State private var cometStart = Date.distantFuture
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         address: ResolvedAddress,
+        shop: CLLocationCoordinate2D? = nil,
         startsAtCurrentLocation: Bool = false,
         onBack: (() -> Void)? = nil,
         onConfirm: @escaping (ResolvedAddress, String) -> Void
     ) {
         self.address = address
+        self.shop = shop
         self.startsAtCurrentLocation = startsAtCurrentLocation
         self.onBack = onBack
         self.onConfirm = onConfirm
@@ -60,6 +74,7 @@ struct PinConfirmView: View {
         let start = startsAtCurrentLocation ? (LocationProvider.lastKnown ?? address.coordinate) : address.coordinate
         _centre = State(initialValue: start)
         _underPin = State(initialValue: address)
+        _keptSpot = State(initialValue: address.spot)
         // Opens a few blocks out and flies in once on screen, the ride-app
         // "confirm pickup spot" move: you see where you are, then the corner.
         _camera = State(initialValue: Self.region(start, span: 0.018))
@@ -78,16 +93,28 @@ struct PinConfirmView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            MapReader { _ in
-                Map(position: $camera)
+            MapReader { proxy in
+                Map(position: $camera) {
+                    if let tip, let shop {
+                        MeetingMapMarks(tip: tip, shop: shop, meetingThere: meetingThere, showsDoorPin: false) { toggleSpot() }
+                    }
+                }
                     .mapStyle(.standard(pointsOfInterest: .including([.cafe, .restaurant])))
                     .onMapCameraChange(frequency: .continuous) { context in
                         centre = context.camera.centerCoordinate
+                        locateRoute(proxy)
                         if !isDragging { withAnimation(.easeOut(duration: 0.15)) { isDragging = true } }
                     }
                     .onMapCameraChange(frequency: .onEnd) { context in
                         centre = context.camera.centerCoordinate
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { isDragging = false }
+                        dropTipIfMoved()
+                    }
+                    .onChange(of: cometStart) { _, _ in locateRoute(proxy) }
+                    .overlay {
+                        if tip != nil, !reduceMotion, !isDragging, routeOnScreen.count > 1 {
+                            RouteComet(points: routeOnScreen, start: cometStart)
+                        }
                     }
                     // Drawn on the map itself, tip on the map's centre, so the
                     // point under the pin IS the camera's centre coordinate —
@@ -112,15 +139,18 @@ struct PinConfirmView: View {
             // drag cancels the lookup for the old one. Apple throttles
             // reverse geocoding; one call per settled pin stays well inside it.
             .task(id: settledPoint, priority: .userInitiated) {
-                guard let settledPoint else { return }
+                guard let settledPoint, !meetingThere else { return }
                 // Where the screen opened is the address it was handed; a
                 // geocode of that same point can come back a door or two off
                 // ("3 Hanson Pl" for "1 Hanson Pl") and rewrite a typed street.
                 if settledPoint == PinPoint(address.coordinate) {
                     underPin = address
-                    return
+                } else if metres(centre, underPin.coordinate) > 2 {
+                    // Zooming can shift the centre by a hair; that is not a
+                    // new door and must not rewrite a typed street.
+                    await lookUpAddress(at: centre)
                 }
-                await lookUpAddress(at: centre)
+                await lookAcrossTheStreet()
             }
 
             header
@@ -206,6 +236,86 @@ struct PinConfirmView: View {
         }
     }
 
+    // MARK: - Meeting across the street
+
+    private func metres(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> CLLocationDistance {
+        MKMapPoint(a).distance(to: MKMapPoint(b))
+    }
+
+    /// Looks for a quicker side of the street once the pin has rested. A few
+    /// route lookups per resting place, none while it is being dragged.
+    private func lookAcrossTheStreet() async {
+        guard let shop, underPin.isDeliverable, tip == nil else { return }
+        let door = centre
+        try? await Task.sleep(for: .milliseconds(700))
+        guard !Task.isCancelled else { return }
+        let found = await MeetingSpotFinder.find(door: door, shop: shop, toShop: true)
+        guard !Task.isCancelled, let found, metres(door, centre) < 5 else { return }
+        home = underPin
+        home?.coordinate = door
+        withAnimation(Motion.settle) { tip = found }
+        if let keptSpot, metres(keptSpot.coordinate, found.spot.coordinate) < 40 {
+            toggleSpot()
+        } else {
+            frame(on: door)
+        }
+    }
+
+    private func toggleSpot() {
+        guard let tip else { return }
+        keptSpot = nil
+        withAnimation(Motion.snappy) { meetingThere.toggle() }
+        frame(on: meetingThere ? tip.spot.coordinate : tip.door)
+        AccessibilityNotification.Announcement(meetingThere
+            ? "Meeting at \(tip.spot.line1). \(tip.spotMinutes) minute drive to the cleaner."
+            : "Meeting at your door.").post()
+    }
+
+    /// Both ends of the walk and as much of the drive as fits, with the pin's
+    /// point still at the centre: that is the point that gets confirmed.
+    private func frame(on point: CLLocationCoordinate2D) {
+        guard let tip else { return }
+        let reach = (tip.doorRoute + tip.spotRoute).map { abs($0.latitude - point.latitude) }.max() ?? 0
+        let span = min(max(reach * 2.5, 0.004), 0.011)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.8)) { camera = Self.region(point, span: span) }
+        cometStart = Date().addingTimeInterval(1)
+    }
+
+    /// The customer moved the map themselves: the pin is a new door, and what
+    /// was worked out for the old one is no longer true.
+    private func dropTipIfMoved() {
+        guard let tip else {
+            if metres(centre, address.coordinate) > 6 { keptSpot = nil }
+            return
+        }
+        guard metres(centre, meetingThere ? tip.spot.coordinate : tip.door) > 6 else { return }
+        withAnimation(Motion.snappy) {
+            self.tip = nil
+            meetingThere = false
+        }
+        home = nil
+        keptSpot = nil
+        routeOnScreen = []
+    }
+
+    private func locateRoute(_ proxy: MapProxy) {
+        guard let tip else { return }
+        routeOnScreen = (meetingThere ? tip.spotRoute : tip.doorRoute).compactMap { proxy.convert($0, to: .local) }
+    }
+
+    /// What Confirm hands back. The address is always the door, so what is
+    /// saved, and where the clean clothes go, never becomes a street corner.
+    private var picked: ResolvedAddress {
+        if meetingThere, let tip, var door = home {
+            door.spot = tip.spot
+            return door
+        }
+        var door = underPin
+        door.coordinate = centre
+        door.spot = keptSpot.flatMap { metres($0.coordinate, centre) <= MeetingSpotFinder.maxMeters && tip == nil ? $0 : nil }
+        return door
+    }
+
     private func recentre() {
         guard let here = location.coordinate else { return }
         withAnimation { camera = Self.region(here) }
@@ -237,10 +347,15 @@ struct PinConfirmView: View {
 
             Text("Set your pickup point")
                 .font(.app(.title2).weight(.bold))
-            Text("Move the map so the pin sits where the driver should meet you.")
-                .font(.app(.subheadline))
-                .foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            if let tip, let home {
+                MeetingChoice(tip: tip, doorName: home.line1, driveLabel: "Drive to cleaner",
+                              meetingThere: meetingThere) { toggleSpot() }
+            } else {
+                Text("Move the map so the pin sits where the driver should meet you.")
+                    .font(.app(.subheadline))
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             // No street address on this screen: the pin is the answer. The
             // street under it is still looked up quietly, because Uber Direct
@@ -260,8 +375,6 @@ struct PinConfirmView: View {
             .softCard(padding: 16)
 
             Button {
-                var picked = underPin
-                picked.coordinate = centre
                 onConfirm(picked, notes)
             } label: {
                 Text("Confirm pickup point")

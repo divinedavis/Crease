@@ -325,6 +325,9 @@ struct OrderDetailView: View {
             if let address = live.address {
                 labelled(live.addressLabel, address.oneLine)
             }
+            if let spot = live.meetingSpotNow {
+                labelled("Meet the driver", spot.line1)
+            }
             // The one thing worth knowing while the bag is at the shop. Anchored
             // on when it arrived there, not on when it was booked, and absent
             // entirely until the server has a number — see `showsReadyEstimate`.

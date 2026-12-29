@@ -212,7 +212,7 @@ struct BookPickupView: View {
                 .onAppear { withAnimation(Motion.settle.delay(0.15)) { sheetShown = true } }
         }
         .edgeSwipeBack(enabled: !submitting) { goBack() }
-        .task(id: RouteKey(pickup: PinPoint(pickup.coordinate), shop: cleaner?.id)) { await drawRoute() }
+        .task(id: RouteKey(pickup: PinPoint(pickup.meetingPoint), shop: cleaner?.id)) { await drawRoute() }
         .task(id: PinPoint(pickup.coordinate)) { await store.loadPickupWait(at: pickup.coordinate) }
         .fullScreenCover(item: $editingPickup) { step in
             switch step {
@@ -240,7 +240,7 @@ struct BookPickupView: View {
                 .environmentObject(store)
                 .presentationBackground(.clear)
             case let .pin(resolved):
-                PinConfirmView(address: resolved, onBack: {
+                PinConfirmView(address: resolved, shop: cleaner?.coordinate, onBack: {
                     editingPickup = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                         editingPickup = .search
@@ -434,7 +434,7 @@ struct BookPickupView: View {
             Map(position: $camera) {
                 // The door's caption is drawn over the map (mapOverlay), so the
                 // streak passes under it rather than across it.
-                Annotation("Pickup", coordinate: pickup.coordinate, anchor: .center) {
+                Annotation("Pickup", coordinate: pickup.meetingPoint, anchor: .center) {
                     RouteEndpoint(square: false)
                 }
                 if let c = cleanerCoordinate {
@@ -468,7 +468,7 @@ struct BookPickupView: View {
 
     private func locateOnScreen(_ proxy: MapProxy) {
         routeOnScreen = route.compactMap { proxy.convert($0, to: .local) }
-        pickupOnScreen = proxy.convert(pickup.coordinate, to: .local)
+        pickupOnScreen = proxy.convert(pickup.meetingPoint, to: .local)
     }
 
     /// Over the map: the Comet streak and its car (the car parked partway along
@@ -514,13 +514,13 @@ struct BookPickupView: View {
     private func drawRoute() async {
         guard let shop = cleanerCoordinate else { route = []; cometStart = .distantFuture; return }
         let request = MKDirections.Request()
-        request.source = MKMapItem(placemark: MKPlacemark(coordinate: pickup.coordinate))
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: pickup.meetingPoint))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: shop))
         request.transportType = .automobile
         let found = try? await MKDirections(request: request).calculate().routes.first?.polyline.coordinates
         guard !Task.isCancelled else { return }
         // Corners rounded (RouteSmoothing), not the street grid's sharp elbows.
-        route = found.map(RouteSmoothing.smoothed) ?? [pickup.coordinate, shop]
+        route = found.map(RouteSmoothing.smoothed) ?? [pickup.meetingPoint, shop]
         // The road can bow well outside the two endpoints; frame what is
         // about to be drawn.
         frameRoute()
@@ -542,7 +542,7 @@ struct BookPickupView: View {
 
     private func frameRoute(animated: Bool = true) {
         guard let c = cleanerCoordinate else { return }
-        let points = route + [pickup.coordinate, c]
+        let points = route + [pickup.meetingPoint, c]
         // In the map view's own coordinates.
         let visible = CGRect(
             x: 0,
@@ -554,12 +554,12 @@ struct BookPickupView: View {
         if let rect = RouteFraming.mapRect(points: points, mapSize: mapFrame.size, visible: visible) {
             target = .rect(rect)
         } else {
-            let midLat = (pickup.coordinate.latitude + c.latitude) / 2
-            let midLon = (pickup.coordinate.longitude + c.longitude) / 2
+            let midLat = (pickup.meetingPoint.latitude + c.latitude) / 2
+            let midLon = (pickup.meetingPoint.longitude + c.longitude) / 2
             target = .region(MKCoordinateRegion(
                 center: CLLocationCoordinate2D(latitude: midLat, longitude: midLon),
-                span: MKCoordinateSpan(latitudeDelta: abs(pickup.coordinate.latitude - c.latitude) * 2.6 + 0.008,
-                                       longitudeDelta: abs(pickup.coordinate.longitude - c.longitude) * 2.6 + 0.008)
+                span: MKCoordinateSpan(latitudeDelta: abs(pickup.meetingPoint.latitude - c.latitude) * 2.6 + 0.008,
+                                       longitudeDelta: abs(pickup.meetingPoint.longitude - c.longitude) * 2.6 + 0.008)
             ))
         }
         if animated {
@@ -1055,6 +1055,7 @@ struct BookPickupView: View {
         let confirmation = await checkout.pay(
             orderId: orderId,
             accessToken: token,
+            pickupSpot: .some(pickup.spot),
             agreedCents: agreedCents,
             // The checkout screen is the one they tapped Pay on, so its being
             // up is the honest answer to "are they still here".

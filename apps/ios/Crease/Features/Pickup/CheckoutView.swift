@@ -140,7 +140,7 @@ struct CheckoutView: View {
             // where I set it in a previous screen"). Where the phone is only
             // when the pickup has no real point, which is what opening on the
             // current location was protecting against.
-            PinConfirmView(address: pickup, startsAtCurrentLocation: pickup.isPlaceholderPoint) { confirmed, notes in
+            PinConfirmView(address: pickup, shop: cleaner?.coordinate, startsAtCurrentLocation: pickup.isPlaceholderPoint) { confirmed, notes in
                 pickup = confirmed
                 // Only when they wrote one. The field in that sheet starts
                 // empty every time, so treating a blank as an answer would
@@ -230,7 +230,7 @@ struct CheckoutView: View {
         // interactive, and a live MapKit view keeps tiles loading and the GPU
         // compositing for a picture that never moves. Re-rendered only when
         // the pin, the shop, the width or light/dark mode change.
-        RouteSnapshot(pickup: pickup.coordinate, shop: cleaner?.coordinate, shopName: cleaner?.name)
+        RouteSnapshot(pickup: pickup.meetingPoint, shop: cleaner?.coordinate, shopName: cleaner?.name)
         .frame(height: 132)
         .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .overlay(alignment: .topTrailing) {
@@ -261,9 +261,21 @@ struct CheckoutView: View {
                 detailTint: Theme.muted
             ) { editingPin = true }
 
+            // Nobody is collected from on a delivery-only order.
+            if let spot = pickup.spot, selected.pickupEtaMinutes != nil {
+                detailRow(
+                    symbol: "figure.walk",
+                    title: "Meet the driver at \(spot.line1)",
+                    detail: "For this pickup only",
+                    detailTint: Theme.muted
+                ) { editingPin = true }
+            }
+
             detailRow(
                 symbol: "doc.text.fill",
-                title: dropoffNotes.isEmpty ? "Meet at my door" : dropoffNotes,
+                title: dropoffNotes.isEmpty
+                    ? (pickup.spot != nil && selected.pickupEtaMinutes != nil ? "Notes for the driver" : "Meet at my door")
+                    : dropoffNotes,
                 detail: dropoffNotes.isEmpty ? "Add pickup instructions" : "Change pickup instructions",
                 detailTint: Theme.accent
             ) { editingNotes = true }

@@ -13,6 +13,7 @@ import {
 import { config } from './config.js';
 import { courierCapDecision, reachedCarrier } from './courierCaps.js';
 import { bagManifest } from './manifest.js';
+import { customerStop } from './meetingSpot.js';
 import { moneyRefusal } from './moneyGate.js';
 import { cardFeeCents, fundsSecuredCents } from './pricing.js';
 import { DEFAULT_TURNAROUND_HOURS, longestTurnaroundHours, readyAtFrom } from './ready.js';
@@ -1048,13 +1049,15 @@ export class OrderService {
 
   /** Legs run in opposite directions; this is the only place that flips them. */
   private waypoints(order: any, leg: LegType): { pickup: Waypoint; dropoff: Waypoint } {
+    // Each trip has its own meeting spot; the door is the address for both.
+    const stop = customerStop(order.address, leg === 'pickup' ? order.pickup_spot : order.return_spot);
     const customer: Waypoint = {
       name: order.customer?.full_name ?? 'Crease customer',
       phone: order.customer?.phone,
-      address: formatAddress(order.address),
-      lat: order.address.lat,
-      lng: order.address.lng,
-      notes: order.address.access_notes,
+      address: formatAddress(stop),
+      lat: stop.lat,
+      lng: stop.lng,
+      notes: stop.access_notes,
       // Signature on both customer-side touches. Garments are the highest
       // dispute-rate category in local delivery; a name on the handoff is
       // the cheapest evidence there is.

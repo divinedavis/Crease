@@ -22,6 +22,18 @@ test('a card for each part of the trip, further along at each courier update', (
   assert.equal(cardFor(order('delivered'), 'delivered', NOW)!.finished, true);
 });
 
+test('a meeting spot is named on its own trip, instead of the door', () => {
+  const spot = { line1: '546 Clinton Ave' };
+  const pickup = order('pickup_dispatched', { pickup_spot: spot });
+  assert.equal(cardFor(pickup, 'at_pickup', NOW)!.detail, 'Meet at 546 Clinton Ave');
+  const home = order('in_transit_to_customer', { return_spot: spot });
+  assert.equal(cardFor(home, 'at_dropoff', NOW)!.detail, 'Meet at 546 Clinton Ave');
+  assert.equal(cardFor(home, 'at_dropoff', NOW)!.title, 'Your driver is here');
+  // The pickup's spot says nothing about the delivery.
+  const other = order('in_transit_to_customer', { pickup_spot: spot });
+  assert.equal(cardFor(other, 'at_dropoff', NOW)!.detail, 'Your clothes are at the door');
+});
+
 test('no card when nothing is moving', () => {
   for (const s of ['draft', 'scheduled', 'cancelled', 'failed']) assert.equal(cardFor(order(s), undefined, NOW), null, s);
 });

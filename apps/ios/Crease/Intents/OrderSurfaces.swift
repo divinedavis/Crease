@@ -84,11 +84,11 @@ enum LiveOrderPolicy {
         case .pickupDispatched:
             if waiting(order.pickupWindowStart) { return nil }
             if leg == "at_pickup" {
-                return State(leg: .pickup, title: "Your driver is here", detail: "Time to hand over your bag",
+                return State(leg: .pickup, title: "Your driver is here", detail: order.pickupSpot?.meetText ?? "Time to hand over your bag",
                              step: 0, finished: false, stage: stage)
             }
             return State(leg: .pickup, title: stage < 0.15 ? "Finding your driver" : "Driver on the way",
-                         detail: "Have your bag ready", step: 0, finished: false, stage: stage)
+                         detail: stage < 0.15 ? "Have your bag ready" : order.pickupSpot?.meetText ?? "Have your bag ready", step: 0, finished: false, stage: stage)
         case .inTransitToCleaner:
             return State(leg: .pickup, title: "Bag picked up", detail: "On its way to \(shop)",
                          step: 0, finished: false, stage: max(stage, 0.58))
@@ -108,10 +108,11 @@ enum LiveOrderPolicy {
                          step: 3, finished: false, stage: stage)
         case .inTransitToCustomer:
             if leg == "at_dropoff" {
-                return State(leg: .delivery, title: "Your driver is outside", detail: "Your clothes are at the door",
+                return State(leg: .delivery, title: order.returnSpot == nil ? "Your driver is outside" : "Your driver is here",
+                             detail: order.returnSpot?.meetText ?? "Your clothes are at the door",
                              step: 3, finished: false, stage: stage)
             }
-            return State(leg: .delivery, title: "Out for delivery", detail: "On the way to your door",
+            return State(leg: .delivery, title: "Out for delivery", detail: order.returnSpot?.meetText ?? "On the way to your door",
                          step: 3, finished: false, stage: max(stage, 0.58))
         case .delivered:
             return State(leg: .delivery, title: "Delivered", detail: "Your clothes are home",

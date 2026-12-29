@@ -118,6 +118,13 @@ struct ResolvedAddress: Equatable {
     var state: String
     var postalCode: String
     var coordinate: CLLocationCoordinate2D
+    /// Where to meet the driver on this trip, when that is not the door. Kept
+    /// apart from `coordinate`, which is saved as the home address and is where
+    /// the clean clothes are delivered later.
+    var spot: MeetingSpot? = nil
+
+    /// Where the driver is actually sent on this trip.
+    var meetingPoint: CLLocationCoordinate2D { spot?.coordinate ?? coordinate }
 
     var oneLine: String {
         [line1, city, "\(state) \(postalCode)"]

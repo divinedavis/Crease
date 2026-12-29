@@ -108,7 +108,7 @@ struct MainTabView: View {
                 // as the bar opening, not as a new screen arriving.
                 .presentationBackground(.clear)
             case let .pin(resolved, intent):
-                PinConfirmView(address: resolved, onBack: {
+                PinConfirmView(address: resolved, shop: store.nearestShop(to: resolved.coordinate), onBack: {
                     // One step back, to the search, re-presented the way
                     // the forward steps are.
                     flow = nil

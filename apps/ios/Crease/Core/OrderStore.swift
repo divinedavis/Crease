@@ -71,7 +71,7 @@ final class OrderStore: ObservableObject {
     private static let orderSelect = """
     id, short_code, status, service_tier, estimate_subtotal_cents, subtotal_cents, total_cents,
     delivery_fee_cents, service_fee_cents, pickup_window_start, pickup_window_end,
-    return_window_start, return_window_end, estimated_ready_at, ready_at,
+    return_window_start, return_window_end, pickup_spot, return_spot, estimated_ready_at, ready_at,
     customer_notes, cleaner_notes, customer_item_count, cleaner_item_count, created_at,
     cleaner:cleaners(id, name, phone, line1, city, state, turnaround_hours, lat, lng),
     address:addresses(id, label, line1, line2, city, state, postal_code, access_notes, lat, lng),
@@ -497,9 +497,17 @@ final class OrderStore: ObservableObject {
         return tierEstimate
     }
 
+    /// The shop a booking from here starts on (BookPickupView picks the same).
+    func nearestShop(to point: CLLocationCoordinate2D) -> CLLocationCoordinate2D? {
+        cleaners.min {
+            ($0.milesFrom(point) ?? .greatestFiniteMagnitude) < ($1.milesFrom(point) ?? .greatestFiniteMagnitude)
+        }?.coordinate
+    }
+
     private struct ReturnWindow: Encodable {
         let start: Date
         let end: Date
+        let spot: MeetingSpot?
     }
 
     /// Ask the dispatcher to book the return courier for the window the
@@ -512,11 +520,11 @@ final class OrderStore: ObservableObject {
     /// refused every time with "Choose a delivery time first." on a time that
     /// had been chosen. The service writes it now, with the one credential
     /// that is allowed to.
-    func scheduleReturn(order: Order, start: Date, end: Date) async -> String? {
+    func scheduleReturn(order: Order, start: Date, end: Date, spot: MeetingSpot? = nil) async -> String? {
         do {
             _ = try await DispatchAPI(accessToken: try await accessToken()).post(
                 "/v1/me/orders/\(order.id.uuidString.lowercased())/dispatch-return",
-                body: ReturnWindow(start: start, end: end),
+                body: ReturnWindow(start: start, end: end, spot: spot),
                 as: DispatchAPI.Ack.self
             )
             await loadOrders()

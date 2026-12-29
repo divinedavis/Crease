@@ -41,15 +41,25 @@ try {
   });
   if (signInError) throw signInError;
   const start = new Date(Date.now() + 24 * 3600_000);
-  const res = await fetch(`${BASE}/v1/me/orders/${order.id}/dispatch-return`, {
+  const choose = (spot) => fetch(`${BASE}/v1/me/orders/${order.id}/dispatch-return`, {
     method: 'POST',
     headers: { authorization: `Bearer ${auth.session.access_token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ start: start.toISOString(), end: new Date(+start + 3 * 3600_000).toISOString() }),
+    body: JSON.stringify({ start: start.toISOString(), end: new Date(+start + 3 * 3600_000).toISOString(), spot }),
   });
+  // Meeting the driver across the street: a spot blocks away is refused before
+  // any courier is booked, one across the street is where the courier goes.
+  const { data: door } = await db.from('addresses').select('lat, lng, postal_code').eq('id', address.id).single();
+  const across = { lat: door.lat + 0.0003, lng: door.lng, line1: '1 Test St', postal_code: door.postal_code.slice(0, 5) };
+  check('a far-off meeting spot is refused', (await choose({ ...across, lat: door.lat + 0.02 })).status, 422);
+  const { error: direct } = await phone.from('orders').update({ return_spot: across }).eq('id', order.id);
+  check('and cannot be written around the server', Boolean(direct), true);
+  const res = await choose(across);
   check('delivery time accepted', res.status, 200);
-  const { data: legs } = await db.from('delivery_legs').select('leg, provider').eq('order_id', order.id);
+  const { data: legs } = await db.from('delivery_legs').select('leg, provider, dropoff_address, dropoff_lat').eq('order_id', order.id);
   check('one courier leg', legs?.length, 1);
   check('and it is the simulated one', legs?.[0]?.provider, 'mock');
+  check('it goes to the meeting spot', legs?.[0]?.dropoff_address?.startsWith('1 Test St'), true);
+  check('at its exact point', Math.abs((legs?.[0]?.dropoff_lat ?? 0) - across.lat) < 1e-6, true);
 } finally {
   await fetch(`${BASE}/v1/orders/${order.id}/cancel`, {
     method: 'POST', headers: { 'x-crease-key': env.INTERNAL_API_KEY, 'content-type': 'application/json' }, body: '{}',

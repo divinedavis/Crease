@@ -387,6 +387,9 @@ struct Order: Codable, Identifiable, Hashable {
     let pickupWindowEnd: Date?
     let returnWindowStart: Date?
     let returnWindowEnd: Date?
+    /// Where to meet the driver on each trip; nil = the door.
+    var pickupSpot: MeetingSpot? = nil
+    var returnSpot: MeetingSpot? = nil
     /// The shop's estimate, set at intake. A promise.
     let estimatedReadyAt: Date?
     /// When the shop actually finished. A fact — and what lets the customer
@@ -419,6 +422,8 @@ struct Order: Codable, Identifiable, Hashable {
         case pickupWindowEnd = "pickup_window_end"
         case returnWindowStart = "return_window_start"
         case returnWindowEnd = "return_window_end"
+        case pickupSpot = "pickup_spot"
+        case returnSpot = "return_spot"
         case estimatedReadyAt = "estimated_ready_at"
         case readyAt = "ready_at"
         case customerNotes = "customer_notes"
@@ -586,6 +591,15 @@ struct Order: Codable, Identifiable, Hashable {
     /// it is the same line the track already draws: everything from the shop's
     /// counter onwards is past the pickup, and a pickup window shown past it
     /// is a time that has already been and gone.
+    /// The meeting spot of the trip still to come, while there is one to walk to.
+    var meetingSpotNow: MeetingSpot? {
+        switch status {
+        case .draft, .scheduled, .pickupDispatched: isReturnOnly ? nil : pickupSpot
+        case .returnDispatched, .inTransitToCustomer: returnSpot
+        default: nil
+        }
+    }
+
     var hasReachedCleaner: Bool { (status.stepIndex ?? 0) >= 1 }
 
     /// Whether "Ready by" is worth a row.

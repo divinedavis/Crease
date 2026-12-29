@@ -32,8 +32,9 @@ final class AccessibilityAuditTests: XCTestCase {
         super.tearDown()
     }
 
-    private func launch(signedIn: Bool) -> XCUIApplication {
+    private func launch(signedIn: Bool, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments += extra
         if signedIn {
             let env = ProcessInfo.processInfo.environment
             let access = env["UITEST_ACCESS_TOKEN"] ?? "", refresh = env["UITEST_REFRESH_TOKEN"] ?? ""
@@ -52,6 +53,11 @@ final class AccessibilityAuditTests: XCTestCase {
         // Apple's own Sign in with Apple button and MapKit's legal link.
         if e.label.contains("Sign in with Apple") || e.label.contains("Continue with Apple") || e.label == "Legal" { return true }
         if e.elementType == .map { return true }
+        // The "Save 3 min / 1 min walk" bubble on the meeting map: near-black on
+        // white (about 16:1), sampled while the route animates beneath it. The
+        // card under the map says the same words and is audited in full.
+        if issue.auditType.contains(.contrast), app.buttons["meeting-switch"].exists,
+           e.label.range(of: #"^(Save \d+ min|\d+ min walk)$"#, options: .regularExpression) != nil { return true }
         // A disabled control is exempt from contrast (WCAG 1.4.3): Sign In
         // stays dimmed until the fields are filled.
         if issue.auditType.contains(.contrast), !e.isEnabled { return true }
@@ -228,6 +234,29 @@ final class AccessibilityAuditTests: XCTestCase {
             sleep(2)   // rows stagger in
             audit(tab, app)
         }
+    }
+
+    /// Choosing where to meet the driver on the way home (2026-12-28).
+    func testMeetingTheDriver() {
+        let app = launch(signedIn: true, extra: ["-uiTestMeetingTip"])
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 20))
+        app.openActivity()
+        let ready = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'ready' AND label != 'Book a pickup'")).firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout: 15))
+        ready.tap()
+        let choose = app.buttons["Choose a delivery time"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 10))
+        choose.tap()
+        let card = app.buttons["meeting-card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        card.tap()
+        let toggle = app.buttons["meeting-switch"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        sleep(2)
+        audit("Meet the driver, door", app)
+        toggle.tap()
+        sleep(1)
+        audit("Meet the driver, across", app)
     }
 
     func testBookingAddressEntry() {

@@ -42,7 +42,7 @@ const { access_token: token, user } = await auth.json();
 const { data: cleaner } = await db
   .from('cleaners').select('id, lat, lng').eq('slug', 'bedford-cleaners').single();
 const { data: near } = await db
-  .from('addresses').select('id').eq('user_id', user.id).not('lat', 'is', null).limit(1).single();
+  .from('addresses').select('id, lat, lng, postal_code').eq('user_id', user.id).not('lat', 'is', null).limit(1).single();
 // Coney Island — about nine miles from the seeded shop, well outside.
 const { data: far } = await db.from('addresses').insert({
   user_id: user.id, label: 'e2e far', line1: '1208 Surf Ave', city: 'Brooklyn',
@@ -59,10 +59,13 @@ async function draftTo(addressId) {
     pickup_window_end: new Date(now.getTime() + 2 * 3600_000).toISOString(),
   }).select('id').single();
   drafts.push(order.id);
-  const res = await fetch(`${BASE}/v1/me/orders/${order.id}/payment-intent`, {
+  return { id: order.id, ...(await startPayment(order.id)) };
+}
+async function startPayment(orderId, body = {}) {
+  const res = await fetch(`${BASE}/v1/me/orders/${orderId}/payment-intent`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: '{}',
+    body: JSON.stringify(body),
   });
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
@@ -80,6 +83,22 @@ try {
   const allowed = await draftTo(near.id);
   check('payment starts', allowed.status, 200);
   check('client secret returned', Boolean(allowed.json.clientSecret), true);
+
+  // Meeting the driver across the street: saved with the payment, only a short
+  // walk from the door, kept when a retry says nothing, cleared by null.
+  console.log('\nMEET  across the street');
+  const saved = async () =>
+    (await db.from('orders').select('pickup_spot').eq('id', allowed.id).single()).data.pickup_spot?.line1 ?? null;
+  const across = { lat: near.lat + 0.0003, lng: near.lng, line1: '1 Test St', postal_code: near.postal_code.slice(0, 5) };
+  const away = await startPayment(allowed.id, { pickupSpot: { ...across, lat: near.lat + 0.01 } });
+  check('a spot blocks away is refused', `${away.status} ${away.json.code}`, '422 bad_spot');
+  check('and not saved', await saved(), null);
+  check('one across the street is accepted', (await startPayment(allowed.id, { pickupSpot: across })).status, 200);
+  check('and saved', await saved(), '1 Test St');
+  await startPayment(allowed.id);
+  check('a retry that says nothing keeps it', await saved(), '1 Test St');
+  await startPayment(allowed.id, { pickupSpot: null });
+  check('choosing the door clears it', await saved(), null);
 } finally {
   // An armed-but-unpaid intent holds nothing and expires on its own; deleting
   // the drafts is enough, and the far address goes with them.

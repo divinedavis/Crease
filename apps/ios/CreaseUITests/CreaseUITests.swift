@@ -28,8 +28,9 @@ final class CreaseUITests: XCTestCase {
         }
     }
 
-    private func launch(signedIn: Bool, walletEmpty: Bool = false) -> XCUIApplication {
+    private func launch(signedIn: Bool, walletEmpty: Bool = false, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments += extra
         // Stand in for a device with no card in Wallet. The simulators ship
         // with one, and a card can only be added or removed through Wallet's
         // own UI, so the state App Review reviews from is otherwise untestable.
@@ -1478,6 +1479,86 @@ final class CreaseUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Pickup address"].waitForExistence(timeout: 10),
                       "an edge swipe on the pin step should return to the address search")
         XCTAssertFalse(app.buttons["Confirm pickup point"].exists)
+    }
+
+    /// Meeting the driver across the street (owner, 2026-12-28), on the way to
+    /// the cleaner: offered on the pin step, switchable both ways, and shown on
+    /// the bill. Fixed routes, since the real saving moves with traffic.
+    func testCrossingTheStreetIsOfferedOnThePinStep() {
+        let app = launch(signedIn: false, extra: ["-uiTestMeetingTip"])
+        let browse = app.buttons["Browse without an account"]
+        XCTAssertTrue(browse.waitForExistence(timeout: 15))
+        browse.tap()
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 10))
+        app.buttons["Book a pickup"].tap()
+        let field = app.textFields["Street address"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("854 Atlantic Ave")
+        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] '854 Atlantic'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 15))
+        result.tap()
+
+        let toggle = app.buttons["meeting-switch"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 25), "a quicker side of the street should be offered")
+        XCTAssertTrue(toggle.label.contains("save 3 min"), toggle.label)
+        sleep(2)
+        attach(app, "meet-pickup-0-door")
+        toggle.tap()
+        let there = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '546 Clinton Ave'")).firstMatch
+        XCTAssertTrue(there.waitForExistence(timeout: 5) || app.otherElements.matching(NSPredicate(format: "label CONTAINS '546 Clinton Ave'")).firstMatch.exists)
+        XCTAssertEqual(toggle.label, "Use my door instead")
+        sleep(3)   // the camera settles; the choice must survive it
+        XCTAssertEqual(toggle.label, "Use my door instead", "moving the camera to the spot must not undo it")
+        attach(app, "meet-pickup-1-across")
+        toggle.tap()
+        XCTAssertTrue(toggle.label.contains("save 3 min"), "and back to the door")
+        sleep(2)
+        toggle.tap()
+        sleep(2)
+
+        app.buttons["Confirm pickup point"].tap()
+        XCTAssertTrue(pickFirstGarment(in: app))
+        let proceed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Continue' AND label CONTAINS '$'")).firstMatch
+        XCTAssertTrue(proceed.waitForExistence(timeout: 15))
+        proceed.tap()
+        XCTAssertTrue(app.staticTexts["Checkout"].waitForExistence(timeout: 10))
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any.matching(NSPredicate(format: "label CONTAINS 'Meet the driver at 546 Clinton Ave'")).firstMatch.waitForExistence(timeout: 5),
+                      "the bill says where to meet the driver")
+        XCTAssertTrue(any.matching(NSPredicate(format: "label CONTAINS '854 Atlantic'")).firstMatch.exists,
+                      "and the address is still the door")
+        XCTAssertFalse(any.matching(NSPredicate(format: "label CONTAINS 'Meet at my door'")).firstMatch.exists,
+                       "the bill must not name two meeting places")
+        attach(app, "meet-pickup-2-checkout")
+    }
+
+    /// The same, for the drive home. Closed without booking.
+    func testMeetingTheDriverNearbyIsOfferedOnDelivery() {
+        let app = launch(signedIn: true, extra: ["-uiTestMeetingTip"])
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 20))
+        app.openActivity()
+        let ready = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'ready' AND label != 'Book a pickup'")).firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout: 15), "the gates seed a ready order")
+        ready.tap()
+        let choose = app.buttons["Choose a delivery time"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 10))
+        choose.tap()
+        let card = app.buttons["meeting-card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "a quicker meeting place should be offered")
+        attach(app, "meet-delivery-0-offer")
+        card.tap()
+        XCTAssertTrue(app.staticTexts["Where should we meet you?"].waitForExistence(timeout: 10))
+        sleep(2)
+        attach(app, "meet-delivery-1-door")
+        app.buttons["meeting-switch"].tap()
+        sleep(2)
+        attach(app, "meet-delivery-2-across")
+        app.buttons["Confirm meeting point"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Meet at 546 Clinton Ave'")).firstMatch.waitForExistence(timeout: 5),
+                      "the delivery screen shows what was chosen")
+        app.buttons["Not now"].tap()
+        XCTAssertTrue(choose.waitForExistence(timeout: 10))
     }
 
     /// Apple rejected 1.0 under 5.1.1(v) (2026-12-26): services and prices must

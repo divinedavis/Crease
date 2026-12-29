@@ -23,6 +23,11 @@ struct ScheduleReturnView: View {
     @State private var windowIndex = 0
     @State private var submitting = false
     @State private var error: String?
+    /// A quicker place to meet the driver, when there is one, and whether they
+    /// took it. Nothing shows when the door is just as quick.
+    @State private var tip: MeetingTip?
+    @State private var spot: MeetingSpot?
+    @State private var choosingSpot = false
     /// The clock this screen reasons about, fixed when it opens.
     ///
     /// Read from `Date()` inside the computed properties below it would be
@@ -121,6 +126,8 @@ struct ScheduleReturnView: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
 
+                    if let tip { meetingCard(tip) }
+
                     Text(asap
                          ? "A driver collects from \(order.cleaner?.name ?? "the shop") as soon as one is free and brings it straight to you. You'll get a notification when they're on the way."
                          : "A driver collects from \(order.cleaner?.name ?? "the shop") and delivers within this window. You'll get a notification when they're on the way.")
@@ -156,6 +163,18 @@ struct ScheduleReturnView: View {
                     windowIndex = openWindows(on: day).first ?? 0
                 }
             }
+            .task {
+                guard let door = order.address?.knownCoordinate, let shop = order.cleaner?.coordinate else { return }
+                let found = await MeetingSpotFinder.find(door: door, shop: shop, toShop: false)
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.settle) { tip = found }
+            }
+            .fullScreenCover(isPresented: $choosingSpot) {
+                if let tip, let shop = order.cleaner?.coordinate {
+                    MeetDriverView(tip: tip, doorName: order.address?.line1 ?? "Your door",
+                                   shop: shop, chosen: spot != nil) { spot = $0 }
+                }
+            }
             .navigationTitle("Delivery time")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -168,6 +187,35 @@ struct ScheduleReturnView: View {
                 }
             }
         }
+    }
+
+    private func meetingCard(_ tip: MeetingTip) -> some View {
+        Button { choosingSpot = true } label: {
+            HStack(spacing: 14) {
+                Image(systemName: spot == nil ? "figure.walk" : "checkmark.circle.fill")
+                    .font(.app(.title3).weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(spot.map { "Meet at \($0.line1)" } ?? "Meet nearby, save \(tip.savedMinutes) min")
+                        .font(.app(.subheadline).weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text(spot == nil
+                         ? "A \(tip.walkMinutes) min walk skips the driver's trip around the block"
+                         : "\(tip.walkMinutes) min walk from your door. Tap to change")
+                        .font(.app(.footnote))
+                        .foregroundStyle(Theme.muted)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .outlineCard(padding: 14, selected: spot != nil)
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("meeting-card")
+        .transition(.opacity)
     }
 
     private func choiceCard(
@@ -302,7 +350,7 @@ struct ScheduleReturnView: View {
                 return
             }
             let start = Date()
-            if let message = await store.scheduleReturn(order: order, start: start, end: start.addingTimeInterval(Self.asapSpan)) {
+            if let message = await store.scheduleReturn(order: order, start: start, end: start.addingTimeInterval(Self.asapSpan), spot: spot) {
                 error = message
             } else {
                 dismiss()
@@ -327,7 +375,7 @@ struct ScheduleReturnView: View {
             return
         }
 
-        if let message = await store.scheduleReturn(order: order, start: start, end: end) {
+        if let message = await store.scheduleReturn(order: order, start: start, end: end, spot: spot) {
             error = message
         } else {
             dismiss()

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { parseSpot, type MeetingSpot } from './meetingSpot.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrderService } from './orders.js';
 import type { PaymentService } from './payments.js';
@@ -291,7 +292,7 @@ export function registerCustomerRoutes(
     }
   });
 
-  app.post<{ Params: { id: string } }>('/v1/me/orders/:id/payment-intent', async (req, reply) => {
+  app.post<{ Params: { id: string }; Body: { pickupSpot?: unknown } | null }>('/v1/me/orders/:id/payment-intent', async (req, reply) => {
     const order = await ownedOrder(req, reply);
     if (!order) return;
 
@@ -327,9 +328,23 @@ export function registerCustomerRoutes(
     // row rewritten to anywhere before the courier is booked. Written on every
     // call (not only the first) so a re-armed draft carries the address it was
     // re-checked against. Refuse to take money if it cannot be written.
+    //
+    // The meeting spot travels with it, checked against that same address. Only
+    // when the app sends one (null clears it): paying for a draft from its own
+    // page sends nothing, and must not undo what was chosen at checkout.
+    const wantsSpot = req.body?.pickupSpot;
+    let pickupSpot: MeetingSpot | null = null;
+    if (wantsSpot) {
+      const spot = parseSpot(wantsSpot, (route as any).addresses);
+      if ('error' in spot) return reply.code(422).send({ ok: false, code: 'bad_spot', error: spot.error });
+      pickupSpot = spot;
+    }
     const { error: snapErr } = await db
       .from('orders')
-      .update({ address_snapshot: (route as any).addresses })
+      .update({
+        address_snapshot: (route as any).addresses,
+        ...(wantsSpot === undefined ? {} : { pickup_spot: pickupSpot }),
+      })
       .eq('id', req.params.id)
       .eq('status', 'draft');
     if (snapErr) {
@@ -641,7 +656,7 @@ export function registerCustomerRoutes(
     return { ok: true, refundPending: false, refunded: true };
   });
 
-  app.post<{ Params: { id: string }; Body: { start?: string; end?: string } }>(
+  app.post<{ Params: { id: string }; Body: { start?: string; end?: string; spot?: unknown } }>(
     '/v1/me/orders/:id/dispatch-return',
     async (req, reply) => {
       const order = await ownedOrder(req, reply);
@@ -660,14 +675,27 @@ export function registerCustomerRoutes(
       // then believes it saved a time that was never stored, and the two tiers
       // that end at the return leg can never reach 'delivered'. Optional, so an
       // order whose window is already set still dispatches with no body at all.
-      const { start, end } = req.body ?? {};
+      const { start, end, spot } = req.body ?? {};
       if (start || end) {
         const chosen = parseWindow(start, end, 'delivery');
         if ('error' in chosen) return reply.code(400).send({ ok: false, error: chosen.error });
 
+        // Chosen with the time, so a new time with no spot is back to the door.
+        let returnSpot: MeetingSpot | null = null;
+        if (spot) {
+          const { data: where } = await db
+            .from('orders')
+            .select('address_snapshot, addresses(line1, lat, lng)')
+            .eq('id', req.params.id)
+            .maybeSingle();
+          const parsed = parseSpot(spot, (where as any)?.address_snapshot ?? (where as any)?.addresses);
+          if ('error' in parsed) return reply.code(422).send({ ok: false, code: 'bad_spot', error: parsed.error });
+          returnSpot = parsed;
+        }
+
         const { error } = await db
           .from('orders')
-          .update({ return_window_start: chosen.start, return_window_end: chosen.end })
+          .update({ return_window_start: chosen.start, return_window_end: chosen.end, return_spot: returnSpot })
           .eq('id', req.params.id);
         if (error) {
           req.log.error({ err: error, orderId: req.params.id }, 'could not save delivery window');

@@ -50,6 +50,9 @@ final class Checkout: ObservableObject {
     ///   would take money against a number nobody agreed to, so a higher price
     ///   comes back as `.repriced` and the sheet is never presented — the
     ///   caller asks, and calls again with the new figure if they say yes.
+    /// - Parameter pickupSpot: where to meet the driver, sent with the payment
+    ///   because that is when the address is fixed. `.some(nil)` is "my door";
+    ///   leaving it out keeps whatever was chosen when the order was booked.
     /// - Parameter stillOnScreen: whether the customer is still looking at the
     ///   screen they tapped from. Asked at the moment the sheet is about to go
     ///   up, because minting an intent takes a second or two and a sheet raised
@@ -65,6 +68,7 @@ final class Checkout: ObservableObject {
     func pay(
         orderId: UUID,
         accessToken: String,
+        pickupSpot: MeetingSpot?? = nil,
         agreedCents: Int,
         stillOnScreen: @MainActor @escaping () -> Bool = { true }
     ) async -> Confirmation? {
@@ -83,10 +87,11 @@ final class Checkout: ObservableObject {
         var charged = false
 
         do {
-            let intent: IntentResponse = try await api.post(
-                order + "/payment-intent",
-                as: IntentResponse.self
-            )
+            let intent: IntentResponse = if let pickupSpot {
+                try await api.post(order + "/payment-intent", body: PickupSpotBody(pickupSpot: pickupSpot), as: IntentResponse.self)
+            } else {
+                try await api.post(order + "/payment-intent", as: IntentResponse.self)
+            }
             guard let secret = intent.clientSecret,
                   let publishable = intent.publishableKey, !publishable.isEmpty
             else {
