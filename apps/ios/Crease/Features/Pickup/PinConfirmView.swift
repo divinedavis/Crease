@@ -225,7 +225,11 @@ struct PinConfirmView: View {
             }
         }
         .padding(.horizontal, 16)
-        .onAppear { location.requestIfNeeded() }
+        .onAppear {
+            location.requestIfNeeded()
+            // Picked from the search: its column is covering the screen.
+            Task { await ColumnCurtain.shared.lift(after: ColumnCurtain.arrival) }
+        }
         // The first fix lands a beat after the sheet opens. Jump to it once —
         // only once, so a later fix never yanks the map out from under a
         // customer already dragging it to their door.

@@ -15,9 +15,31 @@ final class AddressSearch: NSObject, ObservableObject {
         didSet {
             completer.queryFragment = query
             if query.isEmpty { results = [] }
+            typedAt = .now
+            refreshLinedUp()
+            settling?.cancel()
+            guard !query.isEmpty else { return }
+            settling = Task { [weak self] in
+                // Checked twice: a slow answer gets longer before the plain
+                // list takes over, but not for ever.
+                for pause in [Self.settleSeconds, 1.5] {
+                    try? await Task.sleep(for: .seconds(pause))
+                    guard !Task.isCancelled else { return }
+                    self?.refreshLinedUp()
+                }
+            }
         }
     }
     @Published private(set) var results: [MKLocalSearchCompletion] = []
+    /// The suggestions lined up with what is typed. While the answer to the
+    /// latest keystroke is on its way the last streets stay, so typing fast
+    /// does not flash the plain list between them.
+    @Published private(set) var linedUp: [LinedUpRow] = []
+    /// True when the answer is in and it does not line up.
+    @Published private(set) var nothingLinesUp = false
+    static let settleSeconds = 0.5
+    private var typedAt = Date.distantPast
+    private var settling: Task<Void, Never>?
     @Published private(set) var isResolving = false
 
     private let completer = MKLocalSearchCompleter()
@@ -104,11 +126,27 @@ final class AddressSearch: NSObject, ObservableObject {
 extension AddressSearch: MKLocalSearchCompleterDelegate {
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
         let updated = AddressSearch.ranked(completer.results) { $0.subtitle }
-        Task { @MainActor in self.results = updated }
+        Task { @MainActor in
+            // An answer landing after the field was cleared is for nobody.
+            guard !self.query.isEmpty else { return }
+            self.results = updated
+            self.refreshLinedUp()
+        }
+    }
+
+    private func refreshLinedUp() {
+        let now = LinedUpRow.lining(up: results.map { (title: $0.title, subtitle: $0.subtitle) }, with: query)
+        let waited = Date.now.timeIntervalSince(typedAt)
+        let waiting = waited < Self.settleSeconds || (completer.isSearching && waited < 2)
+        if !now.isEmpty || query.isEmpty || !waiting { linedUp = now }
+        nothingLinesUp = now.isEmpty && !results.isEmpty && !waiting
     }
 
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
-        Task { @MainActor in self.results = [] }
+        Task { @MainActor in
+            self.results = []
+            self.refreshLinedUp()
+        }
     }
 }
 

@@ -221,9 +221,7 @@ struct BookPickupView: View {
                     onPicked: { resolved in
                         // The search closes itself; the pin follows it, as it
                         // does at the start of a booking (MainTabView).
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            editingPickup = .pin(resolved)
-                        }
+                        ColumnCurtain.shared.present { editingPickup = .pin(resolved) }
                     },
                     onPickedSaved: { saved in
                         guard saved.knownCoordinate == nil else {

@@ -81,9 +81,7 @@ struct MainTabView: View {
                     onPicked: { resolved in
                         // Re-present as the next step rather than nesting,
                         // so Back always means one step, never "out".
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            flow = .pin(resolved, intent)
-                        }
+                        ColumnCurtain.shared.present { flow = .pin(resolved, intent) }
                     },
                     onPickedSaved: { saved in
                         // A saved row with no real point (or the old Brooklyn

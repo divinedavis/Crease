@@ -40,7 +40,8 @@ struct AddressRankingTests {
         #expect(ranked(input) == ["Queens, NY, United States", "Hoboken, NJ, United States"])
     }
 
-    @Test func fourRowsCountTheHomeAddress() {
+    /// The plain list, at large text sizes and when nothing lines up.
+    @Test func thePlainListsFourRowsCountTheHomeAddress() {
         #expect(AddressEntryView.rowLimit == 4)
     }
 }

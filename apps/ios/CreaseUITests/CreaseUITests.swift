@@ -347,7 +347,7 @@ final class CreaseUITests: XCTestCase {
 
     /// From the Order step, a swipe in from the left edge goes back one step
     /// to the address screen, and so does Back (owner, 2026-11-22). The
-    /// address list shows three rows at most, the pinned home address counted.
+    /// suggestions and the home address all fit above the keyboard.
     func testSwipingBackFromTheOrderStepReturnsToTheAddress() throws {
         let app = launch(signedIn: true)
         XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 20))
@@ -366,16 +366,17 @@ final class CreaseUITests: XCTestCase {
         field.typeText("251 Dek")
         sleep(3)   // MapKit's suggestions arrive asynchronously
         let suggestions = app.buttons.matching(identifier: "address-suggestion")
-        XCTAssertLessThanOrEqual(suggestions.count, 3,
-                                 "four rows in all, and the pinned home address is one of them")
-        // The last row clears the keyboard (owner, 2026-12-14: "We need to fit
-        // one more suggestion here"), so all four can be tapped without scrolling.
-        if suggestions.count == 3, app.keyboards.firstMatch.exists {
-            XCTAssertLessThanOrEqual(suggestions.element(boundBy: 2).frame.maxY,
-                                     app.keyboards.firstMatch.frame.minY,
-                                     "the fourth row should sit above the keyboard")
+        XCTAssertLessThanOrEqual(suggestions.count, 5)
+        // Every row clears the keyboard (owner, 2026-12-14: "We need to fit
+        // one more suggestion here"), Home under the streets included.
+        if suggestions.count > 0, app.keyboards.firstMatch.exists {
+            XCTAssertLessThanOrEqual(suggestions.element(boundBy: suggestions.count - 1).frame.maxY, home.frame.minY + 1,
+                                     "Home sits under the streets while typing")
+            XCTAssertLessThanOrEqual(home.frame.maxY, app.keyboards.firstMatch.frame.minY + 1,
+                                     "and above the keyboard")
         }
-        attach(app, "address-four-rows")
+        XCTAssertTrue(home.isHittable)
+        attach(app, "address-lined-up-number")
         home.tap()
 
         let change = app.buttons.containing(.staticText, identifier: "Change").firstMatch
@@ -391,6 +392,50 @@ final class CreaseUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Pickup address"].waitForExistence(timeout: 10),
                       "Back should also return to the address step, not to Home")
         app.buttons["Cancel"].tap()
+    }
+
+    /// The typed letters line up in a column through every suggestion (owner,
+    /// 2026-12-30). What Apple returns decides the rows, so this checks what
+    /// must hold for any of them, then the way back to the plain list.
+    func testTheTypedLettersLineUpInTheSuggestions() {
+        let app = launch(signedIn: true)
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 20))
+        app.buttons["Book a pickup"].tap()
+        let field = app.textFields["Street address"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        let start = field.frame.minX
+        field.tap()
+        field.typeText("green")
+        let suggestions = app.buttons.matching(identifier: "address-suggestion")
+        XCTAssertTrue(suggestions.firstMatch.waitForExistence(timeout: 15))
+        sleep(2)
+        attach(app, "lined-up-green")
+        XCTAssertGreaterThan(field.frame.minX, start + 40, "the typed text moves over to the column")
+        XCTAssertGreaterThan(suggestions.count, 1)
+        for i in 0..<suggestions.count {
+            XCTAssertTrue(suggestions.element(boundBy: i).label.localizedCaseInsensitiveContains("green"),
+                          suggestions.element(boundBy: i).label)
+        }
+
+        app.buttons["Clear"].tap()
+        XCTAssertTrue(app.staticTexts["Where we collect"].waitForExistence(timeout: 5)
+                      || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Where we collect'")).firstMatch.exists)
+        XCTAssertEqual(suggestions.count, 0)
+        field.typeText("land")
+        XCTAssertTrue(suggestions.firstMatch.waitForExistence(timeout: 15))
+        sleep(2)
+        attach(app, "lined-up-land")
+
+        // Spelled out where Apple abbreviates: nothing lines up, and the
+        // right street must still be offered.
+        app.buttons["Clear"].tap()
+        field.typeText("900 Fulton Street")
+        let fulton = suggestions.matching(NSPredicate(format: "label CONTAINS '900 Fulton St'")).firstMatch
+        XCTAssertTrue(fulton.waitForExistence(timeout: 15))
+        sleep(1)
+        attach(app, "lined-up-fallback")
+        fulton.tap()
+        XCTAssertTrue(app.staticTexts["Set your pickup point"].waitForExistence(timeout: 15))
     }
 
     /// The orders have to survive a re-render of the root view.
@@ -1468,6 +1513,8 @@ final class CreaseUITests: XCTestCase {
         result.tap()
         XCTAssertTrue(app.staticTexts["Set your pickup point"].waitForExistence(timeout: 15),
                       "a typed address should open the pin step")
+        sleep(2)   // the column that filled the screen has lifted off it
+        attach(app, "pin-after-column")
         XCTAssertTrue(app.buttons["Confirm pickup point"].exists)
         // The pin is the answer; no street address is shown on this screen.
         XCTAssertFalse(app.staticTexts["pin-address"].exists, "the pin screen should not show an address")

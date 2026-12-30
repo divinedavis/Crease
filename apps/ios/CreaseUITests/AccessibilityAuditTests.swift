@@ -107,6 +107,8 @@ final class AccessibilityAuditTests: XCTestCase {
         for look in [XCUIDevice.Appearance.light, .dark] {
             XCUIDevice.shared.appearance = look
             sleep(1)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "audited-\(look == .dark ? "dark" : "light")-\(screen)"; shot.lifetime = .keepAlways; add(shot)
             auditOnce("\(screen) [\(look == .dark ? "dark" : "light")]", app)
         }
     }
@@ -266,6 +268,12 @@ final class AccessibilityAuditTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Pickup address"].waitForExistence(timeout: 10))
         sleep(1)
         audit("Pickup address", app)
+        let field = app.textFields["Street address"]
+        field.tap()
+        field.typeText("green")
+        XCTAssertTrue(app.buttons.matching(identifier: "address-suggestion").firstMatch.waitForExistence(timeout: 15))
+        sleep(2)
+        audit("Pickup address, typing", app)
     }
 
     /// The real Dynamic Type check: at the largest accessibility size the
