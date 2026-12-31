@@ -280,6 +280,12 @@ enum OrderLiveActivities {
                 as: DispatchAPI.Ack.self)
         } catch {
             log.error("delivery not booked from the card: \(error.localizedDescription, privacy: .public)")
+            // Not an order of theirs any more: no time will ever book, so the
+            // card goes rather than asking them to try another.
+            if (error as? DispatchAPI.Failure)?.isNotFound == true {
+                await card.end(nil, dismissalPolicy: .immediate)
+                return
+            }
             var state = card.content.state
             state.title = "That time didn't book"
             state.detail = "Try another, or tap to open Crease"

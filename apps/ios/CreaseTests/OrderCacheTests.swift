@@ -59,4 +59,19 @@ final class OrderCacheTests: XCTestCase {
         XCTAssertEqual(lists.activeOther.map(\.id), [moving.id], "an order needing attention isn't listed twice")
         XCTAssertEqual(lists.past.map(\.id), [done.id])
     }
+
+    /// Lists saved up to build 81 could hold a shop's orders, not just the
+    /// customer's own.
+    func testAListSavedByAnOlderBuildIsNotDrawn() throws {
+        let me = UUID()
+        OrderCache.save(OrderCache(orders: [order(.scheduled)], cleaners: [], addresses: [], savedAt: Date()), for: me)
+        let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("OrderCache", isDirectory: true)
+        let name = me.uuidString.lowercased()
+        let now = directory.appendingPathComponent("\(name)-v2.json"), old = directory.appendingPathComponent("\(name).json")
+        try FileManager.default.moveItem(at: now, to: old)
+        XCTAssertNil(OrderCache.load(for: me))
+        OrderCache.save(OrderCache(orders: [], cleaners: [], addresses: [], savedAt: Date()), for: me)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path), "and it is removed")
+    }
 }

@@ -30,19 +30,23 @@ struct AddressEntryView: View {
 
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .body) private var fontSize = SearchColumn.baseSize
+    /// Home's row above the keyboard, which grows with the text.
+    @ScaledMetric(relativeTo: .body) private var homeRowHeight: CGFloat = 66
+    /// What "4 matches" needs beside the typed text.
+    @ScaledMetric(relativeTo: .footnote) private var matchesRoom: CGFloat = 90
     @State private var fieldFrame: CGRect = .zero
     /// Fewer on a small phone, so none hides behind the keyboard.
     @State private var rowsThatFit = Self.linedUpLimit
 
-    /// The lined-up search (owner, 2026-12-30). At the larger text sizes long
-    /// streets do not fit beside the column, so those keep the plain list.
+    /// The lined-up search (owner, 2026-12-30). At the accessibility text
+    /// sizes streets do not fit beside the column, so those keep the plain list.
     private var linesUp: Bool { textSize <= SearchColumn.largestTextSize }
     private var isTyping: Bool { !search.query.isEmpty }
     private var column: SearchColumn { SearchColumn(fontSize: fontSize) }
     /// One line each, so five fit above the keyboard with Home under them.
     static let linedUpLimit = 5
 
-    /// Rows for the plain list: large text sizes, and typing that matches no
+    /// Rows for the plain list: accessibility text sizes, and typing that matches no
     /// suggestion letter for letter. Four, counting the pinned home address. The owner first asked for
     /// three (2026-11-22: "Only have 3 suggestions"), then saw a row's worth of
     /// empty space above the keyboard (2026-12-14: "We need to fit one more
@@ -125,7 +129,7 @@ struct AddressEntryView: View {
     private var suggestions: some View {
         let rows = linedUpRows
         return GeometryReader { geo in
-            let homeHeight: CGFloat = home == nil ? 0 : 66
+            let homeHeight: CGFloat = home == nil ? 0 : homeRowHeight
             VStack(spacing: 0) {
                 if showsColumn {
                     LinedUpList(rows: rows,
@@ -286,7 +290,7 @@ struct AddressEntryView: View {
                 .autocorrectionDisabled()
                 .submitLabel(.search)
                 .accessibilityLabel("Street address")
-            if !linedUpRows.isEmpty, column.width(search.query) + 90 < typedRoom {
+            if !linedUpRows.isEmpty, column.width(search.query) + matchesRoom < typedRoom {
                 Text(linedUpRows.count == 1 ? "1 match" : "\(linedUpRows.count) matches")
                     .font(.app(.footnote))
                     .foregroundStyle(Theme.muted)

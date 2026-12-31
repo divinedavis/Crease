@@ -6,9 +6,10 @@ import SwiftUI
 
 /// Reads and writes orders for the signed-in customer.
 ///
-/// Every query here runs under the customer's own JWT, so RLS is what scopes
-/// the results — the client never sees another customer's data even if a
-/// filter is wrong. Writes that move money or dispatch a courier are not here
+/// Every query here runs under the customer's own JWT, so RLS decides what may
+/// be read. For orders that is not the same as "mine": someone who also runs a
+/// shop may read every order placed there, so orders are only ever read
+/// through `myOrders`. Writes that move money or dispatch a courier are not here
 /// at all: those go through the dispatch service, which holds the only
 /// credentials that can do them.
 @MainActor
@@ -113,19 +114,23 @@ final class OrderStore: ObservableObject {
         await Perf.measure("Load orders") { await fetchOrders() }
     }
 
+    /// This customer's own orders. A shop owner's session can also read their
+    /// shop's, and without this filter other people's orders sat in the owner's
+    /// Activity tab, with a Lock Screen card whose buttons the server refused
+    /// (2026-12-30).
+    private func myOrders(_ columns: String, _ userId: UUID) -> PostgrestFilterBuilder {
+        client.from("orders").select(columns).eq("customer_id", value: userId)
+    }
+
     private func fetchOrders() async {
-        guard !isGuest else { return }
+        guard let userId else { return }
         do {
-            async let open: [Order] = client
-                .from("orders")
-                .select(Self.orderSelect)
+            async let open: [Order] = myOrders(Self.orderSelect, userId)
                 .notIn("status", values: Self.closedStatuses)
                 .order("created_at", ascending: false)
                 .execute()
                 .value
-            async let history: [Order] = client
-                .from("orders")
-                .select(Self.orderSelect)
+            async let history: [Order] = myOrders(Self.orderSelect, userId)
                 .in("status", values: Self.closedStatuses)
                 .order("created_at", ascending: false)
                 .limit(Self.historyLimit)
@@ -630,17 +635,18 @@ final class OrderStore: ObservableObject {
 
     /// Everything this account holds, as a JSON file the customer can keep.
     ///
-    /// Read through their own session, so RLS is what decides what "their
-    /// data" means and this cannot become a way to read anybody else's — the
-    /// same rows the app already renders, without the shaping. `*` is
+    /// Read through their own session and through `myOrders`, so a shop owner's
+    /// file does not carry their customers' orders — the same rows the app
+    /// already renders, without the shaping. `*` is
     /// deliberately not used on delivery_legs: that table also carries the
     /// courier's phone and live GPS, which the customer role is not granted,
     /// and asking for a column you cannot read fails the whole query.
     func exportAccountData() async throws -> URL {
+        guard let userId else { throw CancellationError() }
         let profileRows = try await rawRows(client.from("profiles").select())
         let addressRows = try await rawRows(client.from("addresses").select().order("created_at"))
         let orderRows = try await rawRows(
-            client.from("orders").select(Self.exportSelect).order("created_at", ascending: false)
+            myOrders(Self.exportSelect, userId).order("created_at", ascending: false)
         )
 
         let export: [String: Any] = [
@@ -697,7 +703,8 @@ final class OrderStore: ObservableObject {
     /// Push updates for this customer's orders.
     ///
     /// A tracking screen that only refreshes on pull is a tracking screen
-    /// people refresh compulsively. RLS still filters what arrives.
+    /// people refresh compulsively. RLS filters what arrives, and the refetch
+    /// keeps only this customer's own.
     func startWatching() async {
         guard !isGuest, channel == nil else { return }
         let ch = client.realtimeV2.channel("customer-orders")
@@ -744,11 +751,10 @@ final class OrderStore: ObservableObject {
     /// Refetch just the orders that changed and merge them into the list,
     /// rather than the whole history for every courier ping.
     private func refresh(_ ids: Set<UUID>) async {
+        guard let userId else { return }
         Perf.event("Realtime refresh")
         do {
-            let fresh: [Order] = try await client
-                .from("orders")
-                .select(Self.orderSelect)
+            let fresh: [Order] = try await myOrders(Self.orderSelect, userId)
                 .in("id", values: ids.map(\.uuidString))
                 .execute()
                 .value

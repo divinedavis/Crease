@@ -66,11 +66,18 @@ struct SearchColumn: Equatable {
     static let x: CGFloat = 112
     /// Between the column's edges and the letters in it.
     static let inset: CGFloat = 5
-    /// Past this text size long streets no longer fit on one line beside the
-    /// column, so the plain list is used.
-    static let largestTextSize: DynamicTypeSize = .xLarge
+    /// Every size on the ordinary text-size slider lines up. Only the
+    /// accessibility sizes, where a street needs more than one line, use the
+    /// plain list. (It was `.xLarge`, which hid the column on the owner's own
+    /// phone, 2026-12-30.)
+    static let largestTextSize: DynamicTypeSize = .xxxLarge
+    /// The letters stop growing here so long streets still fit beside the
+    /// column; larger than the plain list's text at all but the top size.
+    static let largestFontSize: CGFloat = 21
 
-    var fontSize: CGFloat
+    let fontSize: CGFloat
+
+    init(fontSize: CGFloat) { self.fontSize = min(fontSize, Self.largestFontSize) }
 
     var font: Font { .custom(Self.fontName, fixedSize: fontSize) }
 

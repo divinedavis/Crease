@@ -438,6 +438,31 @@ final class CreaseUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Set your pickup point"].waitForExistence(timeout: 15))
     }
 
+    /// The owner's phone uses a larger text size, where build 81 quietly kept
+    /// the old list (2026-12-30). The top of the ordinary slider too.
+    func testTheTypedLettersLineUpAtLargerTextSizes() {
+        for size in ["XXL", "XXXL"] {
+            let app = launch(signedIn: true, extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"])
+            let book = app.buttons["Book a pickup"]
+            XCTAssertTrue(book.waitForExistence(timeout: 20))
+            book.tap()
+            let field = app.textFields["Street address"]
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            let start = field.frame.minX
+            field.tap()
+            let suggestions = app.buttons.matching(identifier: "address-suggestion")
+            for typed in ["475", "land", "washington"] {
+                field.typeText(typed)
+                XCTAssertTrue(suggestions.firstMatch.waitForExistence(timeout: 15), "\(typed) at \(size)")
+                sleep(2)
+                attach(app, "lined-up-\(size)-\(typed)")
+                XCTAssertGreaterThan(field.frame.minX, start + 40, "\(typed) lines up at \(size)")
+                app.buttons["Clear"].tap()
+            }
+            app.terminate()
+        }
+    }
+
     /// The orders have to survive a re-render of the root view.
     ///
     /// `RootView.body` used to build `OrderStore(client:)` inline, so every

@@ -23,8 +23,13 @@ struct OrderCache: Codable {
             .appendingPathComponent("OrderCache", isDirectory: true)
     }
 
+    /// Part of the file name. Raised when files already on phones must not be
+    /// drawn again: 2 leaves behind lists saved before orders were filtered to
+    /// the customer's own (`OrderStore.myOrders`).
+    private static let version = 2
+
     private static func file(for userId: UUID) -> URL {
-        directory.appendingPathComponent("\(userId.uuidString.lowercased()).json")
+        directory.appendingPathComponent("\(userId.uuidString.lowercased())-v\(version).json")
     }
 
     static func load(for userId: UUID) -> OrderCache? {
@@ -37,6 +42,8 @@ struct OrderCache: Codable {
     static func save(_ cache: OrderCache, for userId: UUID) {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(
+                at: directory.appendingPathComponent("\(userId.uuidString.lowercased()).json"))
             let data = try JSONEncoder().encode(cache)
             try data.write(to: file(for: userId), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } catch {

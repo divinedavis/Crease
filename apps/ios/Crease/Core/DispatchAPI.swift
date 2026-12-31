@@ -36,6 +36,10 @@ struct DispatchAPI {
         /// the server's reason instead of its own copy needs to know which of
         /// the three it is holding, because two of them are not an answer.
         var serverReason: String? = nil
+        /// The HTTP status, when there was an answer at all.
+        var status: Int? = nil
+        /// Gone, or never this customer's: the service says the same for both.
+        var isNotFound: Bool { status == 404 }
         var errorDescription: String? { message }
     }
 
@@ -91,7 +95,8 @@ struct DispatchAPI {
             throw Failure(
                 message: failure?.readable ?? "That didn't work (\(status)).",
                 code: failure?.code,
-                serverReason: failure?.error
+                serverReason: failure?.error,
+                status: status
             )
         }
         do {

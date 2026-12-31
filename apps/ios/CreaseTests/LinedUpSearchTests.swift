@@ -67,8 +67,15 @@ struct LinedUpSearchTests {
         #expect(column.columnWidth(query: "greene", rows: []) > column.columnWidth(query: "gre", rows: []))
     }
 
-    @Test func largerTextSizesKeepThePlainList() {
-        #expect(DynamicTypeSize.large <= SearchColumn.largestTextSize)
-        #expect(DynamicTypeSize.accessibility1 > SearchColumn.largestTextSize)
+    /// Build 81 stopped at `.xLarge`, and the owner's phone is one step above.
+    @Test func everyOrdinaryTextSizeLinesUp() {
+        for size in DynamicTypeSize.allCases {
+            #expect((size <= SearchColumn.largestTextSize) == !size.isAccessibilitySize, "\(size)")
+        }
+    }
+
+    @Test func theLettersStopGrowingSoLongStreetsStillFit() {
+        #expect(SearchColumn(fontSize: 18).fontSize == 18)
+        #expect(SearchColumn(fontSize: 30).fontSize == SearchColumn.largestFontSize)
     }
 }

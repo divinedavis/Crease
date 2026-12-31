@@ -107,6 +107,12 @@ enum OrderLivePush {
         } catch {
             // Not recorded, so the next launch or token retries it.
             log.error("live token not registered: \(error.localizedDescription, privacy: .public)")
+            // The service would never move or end this card, so nor should it stay.
+            if let orderId, (error as? DispatchAPI.Failure)?.isNotFound == true {
+                for card in Card.activities where card.attributes.orderId == orderId {
+                    await card.end(nil, dismissalPolicy: .immediate)
+                }
+            }
         }
     }
 
