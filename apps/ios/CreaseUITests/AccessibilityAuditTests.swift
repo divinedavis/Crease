@@ -276,6 +276,30 @@ final class AccessibilityAuditTests: XCTestCase {
         audit("Pickup address, typing", app)
     }
 
+    /// The booking sheet (2026-12-31), closed and with each kind of row open.
+    func testBookingSheet() throws {
+        // A simulator whose look was never set ignores the first live switch
+        // (2027-01-01), so the dark pass was audited in light: set it up front.
+        XCUIDevice.shared.appearance = .dark
+        let app = launch(signedIn: true)
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 20))
+        app.buttons["Book a pickup"].tap()
+        let home = app.buttons.containing(.staticText, identifier: "Home").firstMatch
+        guard home.waitForExistence(timeout: 10) else { throw XCTSkip("no saved address seeded; run scripts/seed.mjs") }
+        home.tap()
+        XCTAssertTrue(app.buttons["option-delivery"].waitForExistence(timeout: 15))
+        // The driver bubble scales in when its quote arrives; audited halfway
+        // through, it fails contrast.
+        _ = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Driver '")).firstMatch.waitForExistence(timeout: 15)
+        sleep(3)   // the sheet rises and the map settles
+        audit("Booking sheet", app)
+        for id in ["see-the-math", "option-laundry", "option-delivery"] {
+            app.buttons[id].tap()
+            sleep(1)
+            audit("Booking sheet, \(id)", app)
+        }
+    }
+
     /// The real Dynamic Type check: at the largest accessibility size the
     /// screens still load and their main controls can still be reached.
     func testTheLargestTextSizeStillWorks() {

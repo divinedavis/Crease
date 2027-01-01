@@ -53,6 +53,20 @@ final class CreaseUITests: XCTestCase {
         return app
     }
 
+    /// The full price list, with its photo tools: the Laundry row opens in the
+    /// booking sheet, and the list is one tap further.
+    private func openOrderSheet(in app: XCUIApplication) -> Bool {
+        let row = app.buttons["option-laundry"]
+        guard row.waitForExistence(timeout: 15) else { return false }
+        let all = app.buttons["all-items"]
+        if !all.exists { row.tap() }
+        guard all.waitForExistence(timeout: 5) else { return false }
+        // Enabled once the shop's prices have arrived.
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: all)], timeout: 15)
+        all.tap()
+        return app.navigationBars["Your order"].waitForExistence(timeout: 10)
+    }
+
     /// Put something in the bag, which booking now requires.
     ///
     /// Checkout used to be reachable with nothing selected, which sent the shop
@@ -61,12 +75,7 @@ final class CreaseUITests: XCTestCase {
     /// price has to answer.
     @discardableResult
     private func pickFirstGarment(in app: XCUIApplication) -> Bool {
-        let opener = app.buttons
-            .matching(NSPredicate(format: "label CONTAINS 'Choose what' OR label BEGINSWITH 'Wash & fold'"))
-            .firstMatch
-        guard opener.waitForExistence(timeout: 15) else { return false }
-        opener.tap()
-        guard app.navigationBars["Your order"].waitForExistence(timeout: 10) else { return false }
+        guard openOrderSheet(in: app) else { return false }
 
         // The steppers carry no label of their own, so the increment is reached
         // through the row it sits in.
@@ -739,17 +748,16 @@ final class CreaseUITests: XCTestCase {
         }
         home.tap()
 
-        // The whole point of this row: the app picks a default, the customer
-        // overrides it. Before this existed the nearest shop was silently
-        // imposed, which is fine with one partner and wrong with two.
-        let change = app.buttons.containing(.staticText, identifier: "Change").firstMatch
-        XCTAssertTrue(change.waitForExistence(timeout: 15), "cleaner must be changeable")
-        change.tap()
-
-        XCTAssertTrue(app.navigationBars["Choose a cleaner"].waitForExistence(timeout: 10))
-        XCTAssertGreaterThan(app.cells.count + app.buttons.count, 1, "partners should be listed")
-        attach(app, "cleaner-picker")
-        app.buttons["Cancel"].tap()
+        // The app picks a default, the customer overrides it. Before this
+        // existed the nearest shop was silently imposed.
+        let row = app.buttons["option-cleaner"]
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "cleaner must be changeable")
+        row.tap()
+        let shop = app.buttons.matching(NSPredicate(format: "label CONTAINS 'turnaround'")).firstMatch
+        XCTAssertTrue(shop.waitForExistence(timeout: 5), "the shops open in the sheet")
+        attach(app, "cleaner-in-sheet")
+        shop.tap()
+        XCTAssertTrue(shop.waitForNonExistence(timeout: 5), "choosing one closes the row")
     }
 
     /// The customer picks the service, then says what is in the bag.
@@ -773,12 +781,7 @@ final class CreaseUITests: XCTestCase {
             throw XCTSkip("no saved address seeded; run scripts/seed.mjs")
         }
         home.tap()
-        let serviceRow = app.buttons
-            .matching(NSPredicate(format: "label CONTAINS 'Wash & fold' OR label CONTAINS 'Choose what'"))
-            .firstMatch
-        XCTAssertTrue(serviceRow.waitForExistence(timeout: 15))
-        serviceRow.tap()
-        XCTAssertTrue(app.navigationBars["Your order"].waitForExistence(timeout: 10))
+        XCTAssertTrue(openOrderSheet(in: app), "the booking screen must offer the service and its price list")
 
         let window = app.windows.firstMatch.frame
         for name in ["Dry cleaning", "Wash & fold", "Press only"] {
@@ -809,15 +812,7 @@ final class CreaseUITests: XCTestCase {
         }
         home.tap()
 
-        // The row is labelled with whichever service the shop actually sells,
-        // so it is matched by what it does rather than by today's only answer.
-        let serviceRow = app.buttons
-            .matching(NSPredicate(format: "label CONTAINS 'Wash & fold' OR label CONTAINS 'Choose what'"))
-            .firstMatch
-        XCTAssertTrue(serviceRow.waitForExistence(timeout: 15), "the booking screen must offer the service")
-        serviceRow.tap()
-
-        XCTAssertTrue(app.navigationBars["Your order"].waitForExistence(timeout: 10))
+        XCTAssertTrue(openOrderSheet(in: app), "the booking screen must offer the service and its price list")
 
         // Laundry is what Crease sells: by weight, with a floor the customer
         // has to be told about before the bag is weighed rather than after.
@@ -858,14 +853,7 @@ final class CreaseUITests: XCTestCase {
         }
         home.tap()
 
-        let serviceRow = app.buttons
-            .matching(NSPredicate(format: "label CONTAINS 'Wash & fold' OR label CONTAINS 'Choose what'"))
-            .firstMatch
-        guard serviceRow.waitForExistence(timeout: 15) else {
-            throw XCTSkip("this shop published no price list; run scripts/seed.mjs")
-        }
-        serviceRow.tap()
-        XCTAssertTrue(app.navigationBars["Your order"].waitForExistence(timeout: 10))
+        XCTAssertTrue(openOrderSheet(in: app), "the booking screen must offer the service and its price list")
 
         guard app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'minimum'")).firstMatch
             .waitForExistence(timeout: 5) else {
@@ -1004,8 +992,7 @@ final class CreaseUITests: XCTestCase {
         let before = priced.label
 
         // Go and look at the other service, then come back.
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Wash & fold'")).firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Your order"].waitForExistence(timeout: 10))
+        XCTAssertTrue(openOrderSheet(in: app))
         let other = app.buttons["Press only"]
         guard other.waitForExistence(timeout: 4) else {
             app.buttons["Done"].tap()
@@ -1033,8 +1020,9 @@ final class CreaseUITests: XCTestCase {
         }
         home.tap()
 
-        XCTAssertTrue(app.staticTexts["Round trip"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts["Order"].exists, "the booking screen is step 2, Order")
+        XCTAssertTrue(app.buttons["option-delivery"].waitForExistence(timeout: 15))
+        app.buttons["option-delivery"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Round trip'")).firstMatch.waitForExistence(timeout: 5))
 
         // Guards a claim the app used to make and cannot support: no estimate
         // here may describe the whole cycle, because the cleaning duration is
@@ -1047,6 +1035,96 @@ final class CreaseUITests: XCTestCase {
             )
         }
         attach(app, "tiers")
+    }
+
+    /// The booking sheet (owner, 2026-12-31): the sum behind the price, and
+    /// every choice made without leaving it.
+    func testTheSumIsShownAndEveryChoiceIsMadeInTheSheet() throws {
+        let app = launch(signedIn: true)
+        try openBooking(in: app)
+        let total = app.descendants(matching: .any).matching(identifier: "booking-total").firstMatch
+        XCTAssertTrue(total.waitForExistence(timeout: 15))
+
+        app.buttons["option-laundry"].tap()
+        let wash = app.buttons["kind-wash_fold"]
+        XCTAssertTrue(wash.waitForExistence(timeout: 5))
+        wash.tap()
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More '")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "the weight changes here")
+        let before = total.label
+        attach(app, "booking-laundry-open")
+        more.tap()
+        XCTAssertNotEqual(wait(for: total, toLeave: before), before, "a pound more moves the total")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Less '")).firstMatch.tap()
+        XCTAssertEqual(wait(for: total, toLeave: total.label, timeout: 2), before, "and a pound less puts it back")
+
+        app.buttons["option-delivery"].tap()
+        let pickupOnly = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pickup only'")).firstMatch
+        XCTAssertTrue(pickupOnly.waitForExistence(timeout: 5))
+        XCTAssertFalse(more.exists, "one row open at a time")
+        attach(app, "booking-delivery-open")
+        pickupOnly.tap()
+        XCTAssertTrue(pickupOnly.waitForNonExistence(timeout: 5), "choosing closes the row")
+        XCTAssertTrue(app.buttons["option-delivery"].label.contains("Pickup only"))
+
+        app.buttons["see-the-math"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' lb × $'")).firstMatch.waitForExistence(timeout: 5),
+                      "the sum says pounds times price")
+        attach(app, "booking-math-open")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Continue' AND label CONTAINS '$'")).firstMatch.isHittable)
+    }
+
+    /// The owner's phone runs XXL text: everything still reachable there.
+    func testTheBookingSheetFitsAtALargerTextSize() throws {
+        let app = launch(signedIn: true, extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXL"])
+        try openBooking(in: app)
+        attach(app, "booking-xxl")
+        for id in ["see-the-math", "option-cleaner", "option-laundry", "option-delivery"] {
+            XCTAssertTrue(app.buttons[id].isHittable, "\(id) is off the screen")
+        }
+        for (id, shot) in [("see-the-math", "math"), ("option-laundry", "laundry"), ("option-delivery", "delivery")] {
+            app.buttons[id].tap()
+            sleep(1)
+            attach(app, "booking-xxl-\(shot)")
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Continue' OR label BEGINSWITH 'Choose what'")).firstMatch.isHittable,
+                          "the button went off the screen with \(shot) open")
+            XCTAssertTrue(app.buttons["trip-from"].isHittable, "the trip bar was covered with \(shot) open")
+            if shot == "delivery" {
+                XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pickup only'")).firstMatch.isHittable,
+                              "all three trips should show without scrolling")
+            }
+            if app.buttons[id].isHittable { app.buttons[id].tap() }
+        }
+    }
+
+    /// At the largest accessibility size the choices scroll and the button
+    /// stays put.
+    func testTheBookingSheetWorksAtTheLargestTextSize() throws {
+        let app = launch(signedIn: true, extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        try openBooking(in: app)
+        attach(app, "booking-ax5")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Continue' OR label BEGINSWITH 'Choose what'")).firstMatch.isHittable)
+        let delivery = app.buttons["option-delivery"]
+        for _ in 0..<4 where !delivery.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(delivery.isHittable, "the last row can be scrolled to")
+        attach(app, "booking-ax5-scrolled")
+    }
+
+    private func openBooking(in app: XCUIApplication) throws {
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 20))
+        app.buttons["Book a pickup"].tap()
+        XCTAssertTrue(app.navigationBars["Pickup address"].waitForExistence(timeout: 10))
+        let home = app.buttons.containing(.staticText, identifier: "Home").firstMatch
+        guard home.waitForExistence(timeout: 8) else { throw XCTSkip("no saved address seeded; run scripts/seed.mjs") }
+        home.tap()
+        XCTAssertTrue(app.buttons["option-delivery"].waitForExistence(timeout: 15))
+        sleep(1)   // the sheet rises into place
+    }
+
+    /// The element's label once it is no longer `old`, or `old` if it stays.
+    private func wait(for element: XCUIElement, toLeave old: String, timeout: TimeInterval = 5) -> String {
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", old), object: element)], timeout: timeout)
+        return element.label
     }
 
     /// The trip bar over the booking map (owner, 2026-12-10): the door opens the
@@ -1063,7 +1141,7 @@ final class CreaseUITests: XCTestCase {
             throw XCTSkip("no saved address seeded")
         }
         home.tap()
-        XCTAssertTrue(app.staticTexts["Round trip"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["option-delivery"].waitForExistence(timeout: 15))
         for second in 1...4 {
             _ = app.staticTexts["no-such-element"].waitForExistence(timeout: 1)
             attach(app, "map-\(second)")
@@ -1075,7 +1153,7 @@ final class CreaseUITests: XCTestCase {
         to.tap()
         XCTAssertTrue(app.navigationBars["Choose a cleaner"].waitForExistence(timeout: 5))
         app.navigationBars["Choose a cleaner"].buttons["Cancel"].tap()
-        XCTAssertTrue(app.staticTexts["Round trip"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["option-delivery"].waitForExistence(timeout: 5))
 
         let from = app.buttons["trip-from"]
         XCTAssertTrue(from.label.hasPrefix("From "), from.label)
@@ -1083,7 +1161,7 @@ final class CreaseUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Where from?"].waitForExistence(timeout: 5))
         attach(app, "trip-from-search")
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.staticTexts["Round trip"].waitForExistence(timeout: 5), "back on the booking, nothing lost")
+        XCTAssertTrue(app.buttons["option-delivery"].waitForExistence(timeout: 5), "back on the booking, nothing lost")
         XCTAssertTrue(app.buttons["trip-from"].exists)
     }
 
@@ -1109,11 +1187,12 @@ final class CreaseUITests: XCTestCase {
         }
         home.tap()
 
-        // Nothing is priced yet, so the button asks for that rather than
-        // offering a checkout the shop could not quote.
+        // Before the price list arrives there is nothing to quote; once it has,
+        // laundry opens at the shop's minimum. Either way, never a Continue
+        // without a price on it.
         XCTAssertFalse(
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Continue'")).firstMatch.exists,
-            "an empty bag must not reach checkout"
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Continue' AND NOT label CONTAINS '$'")).firstMatch.exists,
+            "an unpriced bag must not reach checkout"
         )
         guard pickFirstGarment(in: app) else {
             throw XCTSkip("this shop published no price list; run scripts/seed.mjs")
@@ -1219,7 +1298,7 @@ final class CreaseUITests: XCTestCase {
         // order still on it (owner, 2026-12-10), and Continue comes back here.
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.45))
         edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45)))
-        XCTAssertTrue(app.staticTexts["Round trip"].waitForExistence(timeout: 10),
+        XCTAssertTrue(app.buttons["option-delivery"].waitForExistence(timeout: 10),
                       "swiping in from the left edge should return to the booking")
         XCTAssertTrue(proceed.waitForExistence(timeout: 10), "the order is still on the booking")
         proceed.tap()
@@ -1749,14 +1828,9 @@ final class CreaseUITests: XCTestCase {
         }
         home.tap()
 
-        let opener = app.buttons
-            .matching(NSPredicate(format: "label CONTAINS 'Choose what' OR label BEGINSWITH 'Wash & fold'"))
-            .firstMatch
-        guard opener.waitForExistence(timeout: 15) else {
+        guard openOrderSheet(in: app) else {
             throw XCTSkip("this shop published no price list; run scripts/seed.mjs")
         }
-        opener.tap()
-        XCTAssertTrue(app.navigationBars["Your order"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Scan clothes"].exists, "the order sheet should offer clothes scanning")
         XCTAssertTrue(app.buttons["Care label"].exists, "the order sheet should offer care-label reading")
 
@@ -1815,14 +1889,9 @@ final class CreaseUITests: XCTestCase {
             throw XCTSkip("no saved address seeded; run scripts/seed.mjs")
         }
         home.tap()
-        let opener = app.buttons
-            .matching(NSPredicate(format: "label CONTAINS 'Choose what' OR label BEGINSWITH 'Wash & fold'"))
-            .firstMatch
-        guard opener.waitForExistence(timeout: 15) else {
+        guard openOrderSheet(in: app) else {
             throw XCTSkip("this shop published no price list; run scripts/seed.mjs")
         }
-        opener.tap()
-        XCTAssertTrue(app.navigationBars["Your order"].waitForExistence(timeout: 10))
         let estimateButton = app.buttons["Estimate weight from a photo"]
         guard estimateButton.waitForExistence(timeout: 5) else {
             throw XCTSkip("this shop sells nothing by the pound")
@@ -1884,6 +1953,10 @@ final class CreaseUITests: XCTestCase {
             throw XCTSkip("no saved address seeded; run scripts/seed.mjs")
         }
         home.tap()
+        let delivery = app.buttons["option-delivery"]
+        XCTAssertTrue(delivery.waitForExistence(timeout: 15))
+        XCTAssertTrue(delivery.label.contains("Pickup only"), delivery.label)
+        delivery.tap()
         let option = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pickup only'")).firstMatch
         XCTAssertTrue(option.waitForExistence(timeout: 15))
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: option)
@@ -1977,8 +2050,7 @@ final class CreaseUITests: XCTestCase {
 
         // And back again from the service sheet, which lists every service
         // even when the shop prices only one.
-        washRow.tap()
-        XCTAssertTrue(app.navigationBars["Your order"].waitForExistence(timeout: 10))
+        XCTAssertTrue(openOrderSheet(in: app))
         let dry = app.buttons["Dry cleaning"]
         XCTAssertTrue(dry.waitForExistence(timeout: 5), "the sheet should offer Dry cleaning to switch to")
         for attempt in 0..<3 where !dry.isSelected {

@@ -4,10 +4,9 @@ import SwiftUI
 /// The booking screen: route on a map, options in a sheet over it.
 ///
 /// Modelled on the ride-hailing pattern people already know — see the map,
-/// pick a tier, one confirm button that never moves. The important difference
-/// is what the price means: this is the courier fee only. The cleaning bill is
-/// settled with the shop, and the copy says so plainly rather than letting
-/// someone discover it later.
+/// pick a tier, one confirm button that never moves. The number is the whole
+/// bill, cleaning and courier, with the sum behind it one tap away
+/// (`BookingTotal`), and every choice opens in the sheet (`BookingRow`).
 struct BookPickupView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var store: OrderStore
@@ -87,6 +86,13 @@ struct BookPickupView: View {
     /// booked at midnight asked for a driver at midnight.
     @State private var scheduledPickup: Date?
     @State private var choosingCleaner = false
+    /// Which part of the sheet is open, if any.
+    @State private var panel: BookingPanel?
+    /// The height the sheet's controls want, and the height of the button
+    /// under them: at a large text size with a row open the controls scroll
+    /// rather than push the button or the trip bar off the screen.
+    @State private var controlsHeight: CGFloat = 0
+    @State private var footerHeight: CGFloat = 150
     /// Changing the door from the trip bar: the address search, then the pin.
     @State private var editingPickup: PickupEdit?
     enum PickupEdit: Identifiable {
@@ -205,7 +211,9 @@ struct BookPickupView: View {
         // This ZStack stops where the options sheet starts, so its frame is
         // the part of the map left open.
         .onGeometryChange(for: CGRect.self) { Self.vertical($0.frame(in: .global)) } action: { openFrame = $0 }
-        .onChange(of: openFrame) { _, _ in frameRoute(animated: false) }
+        // Not while a row is open: the sheet is taller for a moment, and the
+        // map would jump out and back for it.
+        .onChange(of: openFrame) { _, _ in if panel == nil { frameRoute(animated: false) } }
         .safeAreaInset(edge: .bottom) {
             optionsSheet
                 .offset(y: sheetShown || reduceMotion ? 0 : 520)
@@ -682,49 +690,48 @@ struct BookPickupView: View {
     }
 
     @ViewBuilder private var bookingControls: some View {
-        Group {
-            NumberedStepper(current: 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
+        let blocked = selected.carriesCleaning && !kindOffered
+        let empty = selected.carriesCleaning && declaredLines.isEmpty
 
-            cleanerRow
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
+        ScrollView {
+            VStack(spacing: 14) {
+                BookingTotal(
+                    headline: BookingCopy.headline(kind: serviceKind, option: selected, hasItems: !empty),
+                    cents: totalCents,
+                    lines: ServicePricing.math(declaredLines, trip: selected.name, tripCents: selected.priceCents),
+                    open: panel == .math
+                ) { toggle(.math) }
 
-            // The three tiers as plain chips, name and price only (owner,
-            // 2026-11-22: "should be simpler"). The chosen one's driver time
-            // and what it covers are the line under them. No per-chip
-            // entrance animation: it ran on its own clock while the sheet
-            // slid up, so the chips drew over the step header for a moment.
-            HStack(spacing: 8) {
-                ForEach(ServiceOption.all) { option in
-                    optionRow(option)
+                VStack(spacing: 0) {
+                    cleanerRow
+                    Divider().overlay(Theme.line)
+                    if selected.carriesCleaning {
+                        laundryRow
+                        Divider().overlay(Theme.line)
+                    }
+                    deliveryRow
                 }
             }
             .padding(.horizontal, 20)
-
-            if selected.carriesCleaning {
-                serviceRow
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                if controlsHeight == 0 { controlsHeight = height } else {
+                    withAnimation(Motion.snappy) { controlsHeight = height }
+                }
             }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+        .frame(height: min(controlsHeight, controlsLimit))
 
-            Text(feeExplainer)
-                .font(.app(.caption))
-                .foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 28)
-                .padding(.top, 12)
-
-            let blocked = selected.carriesCleaning && !kindOffered
-            let empty = selected.carriesCleaning && declaredLines.isEmpty
+        VStack(spacing: 2) {
             TotalBar(
-                amount: blocked || empty ? nil : totalCents.asMoney,
-                note: "Total · est. · held, not charged",
                 action: blocked ? "\(serviceKind.label) isn't offered here"
                     : empty ? "Choose what you're sending" : "Continue",
-                enabled: !(cleaner == nil || (selected.carriesCleaning && menu.isEmpty))
+                arrowAlone: !blocked && !empty,
+                enabled: !(cleaner == nil || (selected.carriesCleaning && menu.isEmpty)),
+                // The number is at the top of the sheet; the button still
+                // says it to someone who can't see both.
+                accessibilityText: blocked || empty ? nil : "Continue · \(totalCents.asMoney)"
             ) {
                 if blocked {
                     kindUnavailable = true
@@ -735,9 +742,27 @@ struct BookPickupView: View {
                 }
             }
             .padding(.horizontal, 4)
-            .padding(.top, 12)
-            .padding(.bottom, 10)
+
+            Text(BookingCopy.footnote(kind: serviceKind, option: selected))
+                .font(.app(.caption))
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 20)
         }
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+    }
+
+    /// The room between the trip bar and the button, with a strip of map left.
+    private var controlsLimit: CGFloat {
+        guard mapFrame.height > 0 else { return 420 }
+        return max(220, mapFrame.maxY - headerBottom - footerHeight - 90)
+    }
+
+    private func toggle(_ tapped: BookingPanel) {
+        withAnimation(Motion.snappy) { panel = BookingPanel.toggled(panel, tapped) }
     }
 
     /// The driver time a tier shows: the typical wait near this door once
@@ -747,61 +772,111 @@ struct BookPickupView: View {
         store.pickupWaitMinutes(near: pickup.coordinate, tierEstimate: option.pickupEtaMinutes)
     }
 
-    private var feeExplainer: String {
-        let shop = cleaner?.name ?? "the shop"
-        // The chips no longer carry the driver time, so the chosen tier's
-        // leads the sentence that explains it.
-        let eta = waitMinutes(selected).map { "Driver in about \($0) min. " } ?? ""
-        return eta + feeCovers(shop)
-    }
+    // MARK: The three rows
 
-    private func feeCovers(_ shop: String) -> String {
-        switch selected.id {
-        case "pickup_only":
-            return "One payment covers the courier to \(shop) and their cleaning. You collect it from their counter when it's done."
-        case "return_only":
-            return "You drop the bag at \(shop). One payment covers their cleaning and the courier back — pick a delivery time once it's ready."
-        default:
-            return "One payment covers pickup, delivery and \(shop)'s cleaning. They'll tell you when it's ready and you choose a delivery time."
-        }
-    }
-
-    /// What service, and what is in the bag — the question the app never asked.
-    ///
-    /// Before this the booking screen collected a bare piece count and sent
-    /// `estimate_subtotal_cents = 0`, so the hold was the courier fee plus $15
-    /// of headroom and every real cleaning bill blew straight through it into
-    /// the approval flow. The customer found out what their clothes cost after
-    /// they had already left the house.
-    private var serviceRow: some View {
-        Button { choosingItems = true } label: {
-            HStack(spacing: 14) {
-                IllustrationTile(art: serviceKind.illustration, size: 60, corner: 18, inset: 0.1)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(serviceKind.label)
-                        .font(.app(.headline))
-                    Text(declaredSummary)
-                        .font(.app(.caption))
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
+    private var cleanerRow: some View {
+        BookingRow(
+            title: "Cleaner",
+            value: cleaner?.name ?? "Choose",
+            spoken: "Cleaner: \(cleaner?.name ?? "none chosen")",
+            id: "option-cleaner",
+            open: panel == .cleaner,
+            onToggle: { toggle(.cleaner) }
+        ) {
+            VStack(spacing: 8) {
+                ForEach(nearestCleaners) { shop in
+                    BookingChoice(
+                        title: shop.name,
+                        detail: shopDetail(shop),
+                        selected: shop.id == cleaner?.id,
+                        spoken: "\(shop.name), \(shopDetail(shop))"
+                    ) {
+                        withAnimation(Motion.snappy) {
+                            cleaner = shop
+                            panel = nil
+                        }
+                        frameRoute()
+                    }
                 }
-                Spacer(minLength: 8)
-                if estimateCents > 0 {
-                    Text(estimateCents.asMoney)
-                        .font(.app(.subheadline).weight(.semibold).monospacedDigit())
+                if store.cleaners.count > nearestCleaners.count {
+                    Button("All cleaners") { choosingCleaner = true }
+                        .font(.app(.footnote).weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
                 }
-                Image(systemName: "chevron.right")
-                    .font(.app(.footnote).weight(.semibold))
-                    .foregroundStyle(Theme.muted)
             }
-            .outlineCard(padding: 10)
         }
-        .buttonStyle(PressableStyle())
-        .disabled(menu.isEmpty)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(serviceKind.label). \(declaredSummary). \(estimateCents > 0 ? "Estimated \(estimateCents.asMoney)." : "")")
-        .accessibilityHint("Choose the service and what is in the bag")
+    }
+
+    /// The closest few, always including the one already chosen.
+    private var nearestCleaners: [Cleaner] {
+        let sorted = store.cleaners.sorted {
+            ($0.milesFrom(pickup.coordinate) ?? .greatestFiniteMagnitude)
+                < ($1.milesFrom(pickup.coordinate) ?? .greatestFiniteMagnitude)
+        }
+        var near = Array(sorted.prefix(3))
+        if let cleaner, !near.isEmpty, !near.contains(where: { $0.id == cleaner.id }) { near[near.count - 1] = cleaner }
+        return near
+    }
+
+    private func shopDetail(_ shop: Cleaner) -> String {
+        let hours = "\(shop.turnaroundHours)h turnaround"
+        guard let miles = shop.milesFrom(pickup.coordinate) else { return hours }
+        return String(format: "%.1f mi away · ", miles) + hours
+    }
+
+    /// What service, and what is in the bag: the question the app once never
+    /// asked, so the customer found out what their clothes cost after they had
+    /// left the house.
+    private var laundryRow: some View {
+        BookingRow(
+            title: serviceKind == .washFold ? "Laundry" : "Clothes",
+            value: kindOffered ? BookingCopy.bag(declaredLines) : "Not offered",
+            // Leads with the service, as VoiceOver (and the UI tests) know it.
+            spoken: "\(serviceKind.label). \(declaredSummary). \(estimateCents > 0 ? "Estimated \(estimateCents.asMoney)." : "")",
+            id: "option-laundry",
+            open: panel == .laundry,
+            onToggle: { toggle(.laundry) }
+        ) {
+            LaundryPanel(
+                shopName: cleaner?.name ?? "This shop",
+                menu: menu,
+                kind: $serviceKind,
+                quantities: $quantities
+            ) {
+                // Closed behind the full list, which asks the same questions.
+                panel = nil
+                choosingItems = true
+            }
+        }
+    }
+
+    private var deliveryRow: some View {
+        BookingRow(
+            title: "Delivery",
+            value: selected.name,
+            spoken: "Delivery: \(selected.name), \(selected.priceCents.asMoney)",
+            id: "option-delivery",
+            open: panel == .delivery,
+            onToggle: { toggle(.delivery) }
+        ) {
+            VStack(spacing: 8) {
+                ForEach(ServiceOption.all) { option in
+                    BookingChoice(
+                        title: option.name,
+                        detail: BookingCopy.tripDetail(option),
+                        price: option.priceCents.asMoney,
+                        selected: option.id == selected.id,
+                        spoken: "\(option.name), \(option.priceCents.asMoney)\(option.isRecommended ? ", Best value" : ""). \(waitMinutes(option).map { "Driver in about \($0) minutes. " } ?? "")\(option.blurb)"
+                    ) {
+                        withAnimation(Motion.snappy) {
+                            selected = option
+                            panel = nil
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private var declaredSummary: String {
@@ -814,14 +889,10 @@ struct BookPickupView: View {
         return declaredLines
             .map { line in
                 line.item.isByWeight
-                    ? "\(formatted(line.entered)) lb \(line.item.label.lowercased())"
+                    ? "\(ServicePricing.unitsLabel(line.entered)) lb \(line.item.label.lowercased())"
                     : "\(Int(line.entered)) × \(line.item.label.lowercased())"
             }
             .joined(separator: ", ")
-    }
-
-    private func formatted(_ value: Double) -> String {
-        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
     }
 
     /// What the saved address is called, when this pickup point is one of
@@ -829,68 +900,6 @@ struct BookPickupView: View {
     /// time this is the word the customer chose for their own door.
     private var addressLabel: String {
         store.addresses.first { $0.isSamePlace(as: pickup) }?.label ?? "Pickup address"
-    }
-
-    private var cleanerRow: some View {
-        Button { choosingCleaner = true } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "storefront.fill")
-                    .font(.app(size: 20).weight(.semibold))
-                    .foregroundStyle(Theme.glyph)
-                    .frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(cleaner?.name ?? "Choose a cleaner")
-                        .font(.app(.body).weight(.semibold))
-                    if let cleaner, let miles = cleaner.milesFrom(pickup.coordinate) {
-                        Text(String(format: "%.1f mi away · %dh turnaround", miles, cleaner.turnaroundHours))
-                            .font(.app(.subheadline)).foregroundStyle(Theme.muted)
-                    } else {
-                        Text("Tap to pick a partner shop")
-                            .font(.app(.subheadline)).foregroundStyle(Theme.muted)
-                    }
-                }
-                Spacer()
-                Text("Change")
-                    .font(.app(.footnote).weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Theme.surface, in: Capsule())
-            }
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Cleaner: \(cleaner?.name ?? "none chosen"). Tap to change.")
-    }
-
-    private func optionRow(_ option: ServiceOption) -> some View {
-        let isSelected = option.id == selected.id
-        return Button {
-            withAnimation(Motion.snappy) { selected = option }
-        } label: {
-            VStack(spacing: 2) {
-                Text(option.name)
-                    .font(.app(.subheadline).weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                Text(option.priceCents.asMoney)
-                    .font(.app(.caption).monospacedDigit())
-                    .opacity(0.75)
-            }
-            .foregroundStyle(isSelected ? Theme.onInk : Theme.ink)
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(isSelected ? Theme.ink : Theme.surface)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(option.name), \(option.priceCents.asMoney)\(option.isRecommended ? ", Best value" : ""). \(waitMinutes(option).map { "Driver in about \($0) minutes. " } ?? "")\(option.blurb)")
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
     private func book() async {

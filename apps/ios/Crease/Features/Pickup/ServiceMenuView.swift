@@ -221,20 +221,11 @@ struct ServiceMenuView: View {
                     // nil where the range runs out, which is how a Stepper is
                     // told to grey that half out — the bounds used to come from
                     // `in:` and have to keep being visible.
-                    onIncrement: entered < ceiling(item)
-                        ? {
-                            let next = entered <= 0 ? ServicePricing.startingUnits(item) : entered + 1
-                            quantities[item.id] = min(next, ceiling(item))
-                        }
+                    onIncrement: entered < ServicePricing.ceiling(item)
+                        ? { quantities[item.id] = ServicePricing.steppedUp(item, from: entered) }
                         : nil,
                     onDecrement: entered > 0
-                        ? {
-                            // Below the floor is not a cheaper order, it is the
-                            // same order priced as the floor. So the step under
-                            // it is out, and the one below that is empty.
-                            let next = entered - 1
-                            quantities[item.id] = next < ServicePricing.startingUnits(item) ? 0 : next
-                        }
+                        ? { quantities[item.id] = ServicePricing.steppedDown(item, from: entered) }
                         : nil
                 )
                 .labelsHidden()
@@ -244,7 +235,7 @@ struct ServiceMenuView: View {
                 // Said here rather than discovered at the counter: a 15 lb
                 // floor turns an 8 lb bag into a 15 lb bill, and that is the
                 // single most surprising number in laundry pricing.
-                Text("Bills as \(unitsLabel(ServicePricing.billableUnits(item, entered: entered))) lb (minimum)")
+                Text("Bills as \(ServicePricing.unitsLabel(ServicePricing.billableUnits(item, entered: entered))) lb (minimum)")
                     .font(.app(.caption2))
                     .foregroundStyle(.orange)
             } else if item.isByWeight, entered > ServicePricing.startingUnits(item),
@@ -278,8 +269,6 @@ struct ServiceMenuView: View {
         .padding(.top, 8)
     }
 
-    private func ceiling(_ item: ServiceItem) -> Double { item.isByWeight ? 200 : 99 }
-
     /// Open a weighed service at the shop's minimum instead of at nothing.
     ///
     /// A 10 lb floor means the bag is billed at 10 lb however light it is, so
@@ -301,17 +290,11 @@ struct ServiceMenuView: View {
     private func priceLine(_ item: ServiceItem) -> String {
         let price = item.unitPriceCents.asMoney
         guard item.isByWeight else { return "\(price) each" }
-        let floor = item.minimumUnits > 0 ? " · \(unitsLabel(item.minimumUnits)) lb minimum" : ""
+        let floor = item.minimumUnits > 0 ? " · \(ServicePricing.unitsLabel(item.minimumUnits)) lb minimum" : ""
         return "\(price) / lb\(floor)"
     }
 
     private func enteredLabel(_ item: ServiceItem, _ entered: Double) -> String {
-        item.isByWeight ? "\(unitsLabel(entered)) lb" : "\(Int(entered))"
-    }
-
-    /// Whole pounds read as whole pounds; the shop's scale is what produces a
-    /// decimal, not this screen.
-    private func unitsLabel(_ value: Double) -> String {
-        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+        item.isByWeight ? "\(ServicePricing.unitsLabel(entered)) lb" : "\(Int(entered))"
     }
 }

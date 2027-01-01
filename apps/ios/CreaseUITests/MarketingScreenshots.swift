@@ -126,13 +126,12 @@ final class MarketingScreenshots: XCTestCase {
         // fourth panel photographed the cleaner picker under the headline
         // "your shop, not ours", which stopped being true when migration 0043
         // left one real partner.
-        // The opener is the bag row on the booking screen: "Choose what you're
-        // sending" when empty, "Wash & fold …" once the bag remembers a size.
-        let chooseItems = app.buttons
-            .matching(NSPredicate(format: "label CONTAINS 'Wash & fold' OR label CONTAINS 'Choose what'"))
-            .firstMatch
+        // The Laundry row opens in the sheet; the full list is under it.
+        let chooseItems = app.buttons["option-laundry"]
         if chooseItems.waitForExistence(timeout: 8) {
             chooseItems.tap()
+            let all = app.buttons["all-items"]
+            if all.waitForExistence(timeout: 5) { all.tap() }
             if app.navigationBars["Your order"].waitForExistence(timeout: 10) {
                 // A menu with nothing chosen totals $0.00, which reads as a
                 // broken screen rather than a price list. Put a few pounds in

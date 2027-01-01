@@ -194,6 +194,8 @@ struct TotalBar: View {
     var note: String? = nil
     let action: String
     var showsArrow = true
+    /// Keep the arrow with no amount beside it: the number is elsewhere.
+    var arrowAlone = false
     var busy = false
     var enabled = true
     /// Defaults to "Continue · $59.95": the action first, so VoiceOver (and
@@ -222,7 +224,7 @@ struct TotalBar: View {
                 } else {
                     HStack(spacing: 8) {
                         Text(action).font(.app(.body).weight(.semibold))
-                        if showsArrow && amount != nil {
+                        if showsArrow && (amount != nil || arrowAlone) {
                             Image(systemName: "arrow.right").font(.app(.body).weight(.semibold))
                         }
                     }

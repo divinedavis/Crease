@@ -137,3 +137,65 @@ extension ServicePricing {
         return min(max(last, floor), 200)
     }
 }
+
+// MARK: - One step, and the sum written out
+
+extension ServicePricing {
+    /// The most a line can be dialled to: a van-load of laundry, or a wardrobe.
+    static func ceiling(_ item: ServiceItem) -> Double { item.isByWeight ? 200 : 99 }
+
+    /// A pound (or a piece) more. From nothing it goes straight to the shop's
+    /// floor: every weight under it bills the same.
+    static func steppedUp(_ item: ServiceItem, from entered: Double) -> Double {
+        min(entered <= 0 ? startingUnits(item) : entered + 1, ceiling(item))
+    }
+
+    /// One less. Below the floor is not a cheaper order, it is the same order
+    /// priced as the floor, so the step under it is out of the bag.
+    static func steppedDown(_ item: ServiceItem, from entered: Double) -> Double {
+        let next = entered - 1
+        return next < startingUnits(item) ? 0 : next
+    }
+
+    /// Whole pounds read as whole pounds; the shop's scale is what produces a
+    /// decimal, not this app.
+    static func unitsLabel(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+    }
+
+    /// One row of the sum on the booking sheet: "10 lb × $2.00", $20.00.
+    struct MathLine: Identifiable, Equatable {
+        let id: Int
+        let label: String
+        let cents: Int
+    }
+
+    /// The bill written as a sum: every line of the bag, then the courier.
+    /// The rows always add up to the number on the button. A long bag is
+    /// gathered into its last row, never dropped.
+    static func math(
+        _ lines: [(item: ServiceItem, entered: Double)],
+        trip: String,
+        tripCents: Int,
+        mostRows: Int = 4
+    ) -> [MathLine] {
+        let counted = lines.filter { $0.entered > 0 }
+        var rows = counted.map { line -> (String, Int) in
+            let price = line.item.unitPriceCents.asMoney
+            let units = unitsLabel(billableUnits(line.item, entered: line.entered))
+            let cents = lineTotalCents(line.item, entered: line.entered)
+            guard line.item.isByWeight else {
+                return ("\(line.item.label), \(units) × \(price)", cents)
+            }
+            let floor = minimumApplies(line.item, entered: line.entered) ? " minimum" : ""
+            let sum = "\(units) lb\(floor) × \(price)"
+            return (counted.count == 1 ? sum : "\(line.item.label), \(sum)", cents)
+        }
+        if rows.count > mostRows {
+            let rest = rows[(mostRows - 1)...]
+            rows = Array(rows[..<(mostRows - 1)]) + [("\(rest.count) more", rest.reduce(0) { $0 + $1.1 })]
+        }
+        rows.append((trip, tripCents))
+        return rows.enumerated().map { MathLine(id: $0.offset, label: $0.element.0, cents: $0.element.1) }
+    }
+}
