@@ -170,11 +170,12 @@ struct SplashView: View {
         }
         .ignoresSafeArea()
         .opacity(overallOpacity)
-        // Once lifting, taps fall through to the screen rising underneath
-        // instead of landing on a fading cover.
-        .allowsHitTesting(!exiting)
         .contentShape(Rectangle())
         .onTapGesture(perform: skip)
+        // Once lifting, taps fall through to the screen rising underneath
+        // instead of landing on a fading cover. Last, so it covers the tap
+        // gesture too: outside it, that gesture ate the first tap on Home.
+        .allowsHitTesting(!exiting)
         .task {
             playIntro()
             try? await Task.sleep(for: .seconds(holdLength))
