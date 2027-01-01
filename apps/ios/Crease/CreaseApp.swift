@@ -61,6 +61,11 @@ struct RootView: View {
     @State private var showSplash = true
     @State private var revealed = false
     @State private var interactive = false
+    /// The day's first launch gets the courier scene (`CourierSplash`).
+    /// Decided once: `markPlayed` flips the answer while it is still playing.
+    @State private var courierSplash = CourierSplash.shouldPlay()
+    /// Opened from a notification or a link, so nobody waits for the scene.
+    @State private var hurry = false
 
     var body: some View {
         ZStack {
@@ -69,9 +74,16 @@ struct RootView: View {
             if showSplash {
                 SplashView(
                     ready: !isLoading,
+                    courier: courierSplash,
+                    hurry: hurry,
                     onPrepare: { revealed = true },
                     onReveal: { interactive = true },
-                    onFinished: { showSplash = false }
+                    onFinished: {
+                        showSplash = false
+                        // Only if someone could have seen it: the system also
+                        // starts the app in the background.
+                        if courierSplash, appActive { CourierSplash.markPlayed() }
+                    }
                 )
                 .zIndex(1)
                 .transition(.identity)
@@ -93,7 +105,9 @@ struct RootView: View {
             }
             // Widget, Live Activity, control and other apps' crease:// links.
             // Recorded only; an order opens if it is this customer's own.
+            .onReceive(PushRouter.shared.$pendingOrderId) { if $0 != nil { hurry = true } }
             .onOpenURL { url in
+                hurry = true
                 if let link = OrderLink(url: url) { PushRouter.shared.open(link) }
             }
             // Nobody signed in (sign-out, deletion, an expired session): the

@@ -23,9 +23,17 @@ import UIKit
 /// Info.plist's UILaunchScreen also names), so the hand-off from the static
 /// launch image is invisible. Reduce Motion gets the finished mark and a
 /// plain crossfade.
+///
+/// The day's first launch plays the courier scene above the word first
+/// (`CourierSplash`); the ending is the same. A tap, or arriving from a
+/// notification or a link (`hurry`), cuts that scene short.
 struct SplashView: View {
     /// True once the screen behind this one is the real one.
     let ready: Bool
+    /// Play the courier scene before the mark. Never with Reduce Motion.
+    var courier = false
+    /// The customer came for something in particular: skip the scene.
+    var hurry = false
     /// Fired as soon as `ready`: the screen underneath fades and rises into
     /// place while the opaque cream still hides it, so its logo has settled
     /// by the time the splash mark flies onto it. (Measured on launch: the
@@ -100,6 +108,10 @@ struct SplashView: View {
     @State private var lifted = false
     @State private var coverOpacity = 1.0
     @State private var overallOpacity = 1.0
+    /// The courier scene was cut short; the finished mark stands in for it.
+    @State private var skipped = false
+
+    private var playsCourier: Bool { courier && !reduceMotion }
 
     var body: some View {
         ZStack {
@@ -113,26 +125,42 @@ struct SplashView: View {
             .ignoresSafeArea()
             .opacity(coverOpacity)
 
-            ZStack {
-                Text("crease")
-                    .font(Font(WordmarkFont.uiFont(size: 46)))
-                    .foregroundStyle(Self.wordColor)
-                    // One modifier per step. Both steps' end states are set
-                    // at launch (the animations carry the delays), so a
-                    // single combined `wordShown && !wordGone` never changes
-                    // and the word never shows.
-                    .opacity(wordShown ? 1 : 0)
-                    .offset(y: wordShown ? 0 : 12)
-                    .opacity(wordGone ? 0 : 1)
-                    .offset(y: wordGone ? -14 : 0)
-
-                PleatMark(drawn: drawn, pressed: pressed, color: landed ? Theme.accent : Self.markColor)
-                    .frame(width: Self.markSize, height: Self.markSize)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { markFrame = $0 }
-                    .opacity(markOpacity)
-                    .scaleEffect(flightScale)
-                    .offset(flightOffset)
+            if playsCourier {
+                GeometryReader { g in
+                    CourierScene()
+                        .scaleEffect(Street.scale(for: g.size.width), anchor: .topLeading)
+                }
+                .ignoresSafeArea()
+                .opacity(skipped ? 0 : 1)
             }
+
+            GeometryReader { g in
+                ZStack {
+                    if playsCourier {
+                        CourierWord()
+                            .opacity(wordGone ? 0 : 1)
+                            .offset(y: wordGone ? -14 : 0)
+                            .opacity(skipped ? 0 : 1)
+                    } else {
+                        Text("crease")
+                            .font(Font(WordmarkFont.uiFont(size: 46)))
+                            .foregroundStyle(Self.wordColor)
+                            // One modifier per step. Both steps' end states are
+                            // set at launch (the animations carry the delays),
+                            // so a single combined `wordShown && !wordGone`
+                            // never changes and the word never shows.
+                            .opacity(wordShown ? 1 : 0)
+                            .offset(y: wordShown ? 0 : 12)
+                            .opacity(wordGone ? 0 : 1)
+                            .offset(y: wordGone ? -14 : 0)
+                    }
+
+                    mark
+                }
+                .position(x: g.size.width / 2,
+                          y: playsCourier ? Street.markCentre * Street.scale(for: g.size.width) : g.size.height / 2)
+            }
+            .ignoresSafeArea()
             .offset(y: lifted ? -40 : 0)
             .scaleEffect(lifted ? 1.15 : 1)
             .opacity(lifted ? 0 : 1)
@@ -145,18 +173,57 @@ struct SplashView: View {
         // Once lifting, taps fall through to the screen rising underneath
         // instead of landing on a fading cover.
         .allowsHitTesting(!exiting)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: skip)
         .task {
             playIntro()
-            try? await Task.sleep(for: .seconds(reduceMotion ? Self.stillHold : Self.introLength))
+            try? await Task.sleep(for: .seconds(holdLength))
             heldLongEnough = true
             exitIfDue()
         }
         .onAppear {
             isReady = ready
             exitIfDue()
+            if hurry { skip() }
         }
+        .onChange(of: hurry) { _, now in if now { skip() } }
         .onChange(of: ready) { _, now in
             isReady = now
+            exitIfDue()
+        }
+    }
+
+    private var mark: some View {
+        ZStack {
+            // Every step's end state is set at launch, so a skip cannot hurry
+            // the drawing along; a finished mark fades in over it instead.
+            if skipped {
+                PleatMark(color: landed ? Theme.accent : Self.markColor)
+                    .transition(.opacity)
+            } else {
+                PleatMark(drawn: drawn, pressed: pressed, color: landed ? Theme.accent : Self.markColor)
+            }
+        }
+        .frame(width: Self.markSize, height: Self.markSize)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { markFrame = $0 }
+        .opacity(markOpacity)
+        .scaleEffect(flightScale)
+        .offset(flightOffset)
+    }
+
+    private var holdLength: TimeInterval {
+        if reduceMotion { return Self.stillHold }
+        return courier ? CourierSplash.introLength : Self.introLength
+    }
+
+    /// Cuts the courier scene short. The short splash is already over in two
+    /// seconds, so there it does nothing.
+    private func skip() {
+        guard playsCourier, !skipped, !heldLongEnough else { return }
+        withAnimation(.easeOut(duration: CourierSplash.skipLength)) { skipped = true }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(CourierSplash.skipLength + 0.1))
+            heldLongEnough = true
             exitIfDue()
         }
     }
@@ -166,10 +233,13 @@ struct SplashView: View {
             drawn = 1; pressed = 1; wordShown = true; wordGone = true
             return
         }
+        let wordOut = courier ? CourierSplash.wordOutStart : Self.wordOutStart
+        let draw = courier ? CourierSplash.drawStart : Self.drawStart
+        let press = courier ? CourierSplash.pressStart : Self.pressStart
         withAnimation(.easeOut(duration: Self.wordLength).delay(Self.wordStart)) { wordShown = true }
-        withAnimation(.easeIn(duration: Self.wordOutLength).delay(Self.wordOutStart)) { wordGone = true }
-        withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: Self.drawLength).delay(Self.drawStart)) { drawn = 1 }
-        withAnimation(.easeOut(duration: Self.pressLength).delay(Self.pressStart)) { pressed = 1 }
+        withAnimation(.easeIn(duration: Self.wordOutLength).delay(wordOut)) { wordGone = true }
+        withAnimation(.timingCurve(0.6, 0, 0.2, 1, duration: Self.drawLength).delay(draw)) { drawn = 1 }
+        withAnimation(.easeOut(duration: Self.pressLength).delay(press)) { pressed = 1 }
     }
 
     private func exitIfDue() {
@@ -240,6 +310,38 @@ struct SplashView: View {
             lifted = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.liftLength, execute: onFinished)
+    }
+}
+
+/// "crease" rising letter by letter as the scooter pulls away, and the line
+/// under it. Fixed sizes: it is a logo, and it has to fit under the street.
+private struct CourierWord: View {
+    @State private var risen = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array("crease".enumerated()), id: \.offset) { i, letter in
+                Text(String(letter))
+                    .offset(y: risen ? 0 : 80)
+                    .animation(.easeOut(duration: 0.45).delay(CourierSplash.wordStart + Double(i) * 0.055), value: risen)
+            }
+        }
+        .font(Font(WordmarkFont.uiFont(size: 58)))
+        .foregroundStyle(SplashView.wordColor)
+        // Room for the italic's overhang, which the clip would shave off.
+        .padding(.horizontal, 12)
+        .frame(height: 80)
+        .clipped()
+        .overlay(alignment: .bottom) {
+            Text("Picked up, cleaned, back at your door.")
+                .font(.custom("PlusJakartaSans-Medium", fixedSize: 15))
+                .foregroundStyle(SplashView.wordColor.opacity(0.75))
+                .fixedSize()
+                .offset(y: 24)
+                .opacity(risen ? 1 : 0)
+                .animation(.easeOut(duration: 0.35).delay(CourierSplash.wordStart + 0.5), value: risen)
+        }
+        .onAppear { risen = true }
     }
 }
 

@@ -120,6 +120,34 @@ final class CreaseUITests: XCTestCase {
         XCTAssertTrue(apple?.isHittable == true, "something is still covering the sign-in screen")
     }
 
+    /// The day's first launch plays the courier scene, about five seconds. It
+    /// too has to end by itself and give the screen back.
+    func testTheCourierSplashPlaysAndLifts() {
+        let app = launch(signedIn: false, extra: ["-uiTestCourierSplash"])
+        let mark = app.descendants(matching: .any).matching(identifier: "splash.wordmark").firstMatch
+        let lifted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: mark)
+        XCTAssertEqual(XCTWaiter().wait(for: [lifted], timeout: 10), .completed, "the courier splash never lifted")
+        let browse = app.buttons["Browse without an account"]
+        XCTAssertTrue(browse.waitForExistence(timeout: 5))
+        XCTAssertTrue(browse.isHittable, "something is still covering the sign-in screen")
+        browse.tap()
+        XCTAssertTrue(app.navigationBars["Crease"].waitForExistence(timeout: 10))
+    }
+
+    /// Opened from a link (a widget, a Live Activity, a notification), the
+    /// courier scene is cut short. Cutting it must not strand the splash.
+    func testALinkCutsTheCourierSplashShort() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-uiTestSignedOut", "-uiTestCourierSplash"]
+        app.open(try XCTUnwrap(URL(string: "crease://book")))
+        let mark = app.descendants(matching: .any).matching(identifier: "splash.wordmark").firstMatch
+        let lifted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: mark)
+        XCTAssertEqual(XCTWaiter().wait(for: [lifted], timeout: 10), .completed, "the cut-short splash never lifted")
+        let apple = app.buttons["Continue with Apple"]
+        XCTAssertTrue(apple.waitForExistence(timeout: 5))
+        XCTAssertTrue(apple.isHittable, "something is still covering the sign-in screen")
+    }
+
     func testSignInOffersAllThreeDoors() {
         let app = launch(signedIn: false)
 
